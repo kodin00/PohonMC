@@ -88,10 +88,14 @@ MacSparkleUpdater::MacSparkleUpdater() {
     // Delegate is used for setting/getting allowed update channels.
     priv->updaterDelegate = [[UpdaterDelegate alloc] init];
 
-    // Controller is the interface for actually doing the updates.
-    priv->updaterController = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:true
+    priv->updaterController = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:NO
                                                                             updaterDelegate:priv->updaterDelegate
                                                                          userDriverDelegate:nil];
+    // Existing installations can have automatic checks enabled in user defaults.
+    if (priv->updaterController.updater.automaticallyChecksForUpdates) {
+        priv->updaterController.updater.automaticallyChecksForUpdates = NO;
+    }
+    [priv->updaterController startUpdater];
 
     priv->updaterObserver = [[UpdaterObserver alloc] initWithUpdater:priv->updaterController.updater];
     // Use KVO to run a callback that emits a Qt signal when `canCheckForUpdates` changes, so the UI can respond accordingly.
@@ -114,14 +118,6 @@ void MacSparkleUpdater::checkForUpdates() {
     [priv->updaterController checkForUpdates:nil];
 }
 
-bool MacSparkleUpdater::getAutomaticallyChecksForUpdates() {
-    return priv->updaterController.updater.automaticallyChecksForUpdates;
-}
-
-double MacSparkleUpdater::getUpdateCheckInterval() {
-    return priv->updaterController.updater.updateCheckInterval;
-}
-
 QSet<QString> MacSparkleUpdater::getAllowedChannels() {
     // Convert NSSet<NSString> -> QSet<QString>
     __block QSet<QString> channels;
@@ -133,14 +129,6 @@ QSet<QString> MacSparkleUpdater::getAllowedChannels() {
 
 bool MacSparkleUpdater::getBetaAllowed() {
     return getAllowedChannels().contains("beta");
-}
-
-void MacSparkleUpdater::setAutomaticallyChecksForUpdates(bool check) {
-    priv->updaterController.updater.automaticallyChecksForUpdates = check ? YES : NO;  // make clang-tidy happy
-}
-
-void MacSparkleUpdater::setUpdateCheckInterval(double seconds) {
-    priv->updaterController.updater.updateCheckInterval = seconds;
 }
 
 void MacSparkleUpdater::clearAllowedChannels() {

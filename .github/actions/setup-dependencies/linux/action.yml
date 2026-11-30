@@ -1,6 +1,11 @@
 name: Setup Linux dependencies
 description: Install and setup dependencies for building Prism Launcher
 
+inputs:
+  install-appimage-tools:
+    description: Install Linux packaging tools
+    default: "true"
+
 runs:
   using: composite
 
@@ -16,6 +21,7 @@ runs:
           libxcb-cursor-dev libtomlplusplus-dev
 
     - name: Setup AppImage tooling
+      if: ${{ inputs.install-appimage-tools == 'true' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}

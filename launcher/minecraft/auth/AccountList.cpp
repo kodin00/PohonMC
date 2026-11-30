@@ -57,9 +57,6 @@ enum AccountListVersion { MojangMSA = 3 };
 
 AccountList::AccountList(QObject* parent) : QAbstractListModel(parent)
 {
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setSingleShot(true);
-    connect(m_refreshTimer, &QTimer::timeout, this, &AccountList::fillQueue);
     m_nextTimer = new QTimer(this);
     m_nextTimer->setSingleShot(true);
     connect(m_nextTimer, &QTimer::timeout, this, &AccountList::tryNext);
@@ -604,28 +601,6 @@ bool AccountList::isEmpty() const
     return m_accounts.isEmpty();
 }
 
-void AccountList::fillQueue()
-{
-    if (m_defaultAccount && m_defaultAccount->shouldRefresh()) {
-        auto idToRefresh = m_defaultAccount->internalId();
-        m_refreshQueue.push_back(idToRefresh);
-        qDebug() << "AccountList: Queued default account with internal ID" << idToRefresh << "to refresh first";
-    }
-
-    for (int i = 0; i < count(); i++) {
-        auto account = at(i);
-        if (account == m_defaultAccount) {
-            continue;
-        }
-
-        if (account->shouldRefresh()) {
-            auto idToRefresh = account->internalId();
-            queueRefresh(idToRefresh);
-        }
-    }
-    tryNext();
-}
-
 void AccountList::requestRefresh(QString accountId)
 {
     auto index = m_refreshQueue.indexOf(accountId);
@@ -637,15 +612,6 @@ void AccountList::requestRefresh(QString accountId)
     if (!isActive()) {
         tryNext();
     }
-}
-
-void AccountList::queueRefresh(QString accountId)
-{
-    if (m_refreshQueue.indexOf(accountId) != -1) {
-        return;
-    }
-    m_refreshQueue.push_back(accountId);
-    qDebug() << "AccountList: Queued account with internal ID" << accountId << "to refresh";
 }
 
 void AccountList::tryNext()
@@ -680,22 +646,24 @@ void AccountList::tryNext()
             qDebug() << "RefreshSchedule: Account with internal ID" << accountId << "not found.";
         }
     }
-    // if we get here, no account needed refreshing. Schedule refresh in an hour.
-    m_refreshTimer->start(1000 * 3600);
 }
 
 void AccountList::authSucceeded()
 {
-    qDebug() << "RefreshSchedule: Background account refresh succeeded";
+    qDebug() << "RefreshSchedule: Account refresh succeeded";
     m_currentTask.reset();
-    m_nextTimer->start(1000 * 20);
+    if (!m_refreshQueue.isEmpty()) {
+        m_nextTimer->start(1000 * 20);
+    }
 }
 
 void AccountList::authFailed(QString reason)
 {
-    qDebug() << "RefreshSchedule: Background account refresh failed:" << reason;
+    qDebug() << "RefreshSchedule: Account refresh failed:" << reason;
     m_currentTask.reset();
-    m_nextTimer->start(1000 * 20);
+    if (!m_refreshQueue.isEmpty()) {
+        m_nextTimer->start(1000 * 20);
+    }
 }
 
 bool AccountList::isActive() const

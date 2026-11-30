@@ -84,8 +84,6 @@ class AccountList : public QAbstractListModel {
 
     // requesting a refresh pushes it to the front of the queue
     void requestRefresh(QString accountId);
-    // queuing a refresh will let it go to the back of the queue (unless it's somewhere inside the queue already)
-    void queueRefresh(QString accountId);
 
     /*!
      * Sets the path to load/save the list file from/to.
@@ -130,11 +128,6 @@ class AccountList : public QAbstractListModel {
      */
     void accountActivityChanged(bool active);
 
-    /**
-     * This is initially to run background account refresh tasks, or on a hourly timer
-     */
-    void fillQueue();
-
    private slots:
     void tryNext();
 
@@ -143,7 +136,6 @@ class AccountList : public QAbstractListModel {
 
    protected:
     QList<QString> m_refreshQueue;
-    QTimer* m_refreshTimer;
     QTimer* m_nextTimer;
     shared_qobject_ptr<AuthFlow> m_currentTask;
 

@@ -46,11 +46,6 @@ UpdateAvailableDialog::UpdateAvailableDialog(const QString& currentVersion,
     ui->releaseNotes->setHtml(StringUtils::htmlListPatch(releaseNotesHtml));
     ui->releaseNotes->setOpenExternalLinks(true);
 
-    connect(ui->skipButton, &QPushButton::clicked, this, [this]() {
-        setResult(ResultCode::Skip);
-        done(ResultCode::Skip);
-    });
-
     connect(ui->delayButton, &QPushButton::clicked, this, [this]() {
         setResult(ResultCode::DontInstall);
         done(ResultCode::DontInstall);

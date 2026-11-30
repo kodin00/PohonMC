@@ -23,7 +23,7 @@ Build ini tidak ditujukan untuk kebanyakan pengguna. Bisa saja ada bug atau peri
 
 Build pengembangan tersedia lewat:
 
-- [GitHub Actions](https://github.com/kodin00/PohonMC/actions), termasuk build dari pull request yang dibuka kontributor
+- [GitHub Actions](https://github.com/kodin00/PohonMC/actions) untuk build cabang `develop` dan `release-*`. Pull request menjalankan pemeriksaan kode dan unit test di Linux.
 - [nightly.link](https://nightly.link/kodin00/PohonMC/workflows/build/develop), yang selalu mengarah ke versi terbaru branch develop
 
 Binary pada build ini menyertakan informasi debug, sehingga ukuran berkasnya lebih besar.

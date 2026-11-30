@@ -32,30 +32,6 @@ on:
       - ".github/workflows/build.yml"
       - ".github/actions/package/**"
       - ".github/actions/setup-dependencies/**"
-  pull_request:
-    paths:
-      # File types
-      - "**.cpp"
-      - "**.h"
-      - "**.java"
-      - "**.ui"
-
-      # Directories
-      - "buildconfig/**"
-      - "cmake/**"
-      - "launcher/**"
-      - "libraries/**"
-      - "program_info/**"
-      - "tests/**"
-
-      # Files
-      - "CMakeLists.txt"
-      - "COPYING.md"
-
-      # Workflows
-      - ".github/workflows/build.yml"
-      - ".github/actions/package/**"
-      - ".github/actions/setup-dependencies/**"
   workflow_call:
     inputs:
       build-type:
@@ -190,8 +166,8 @@ jobs:
             vcpkg-${{ matrix.artifact-name }}-
 
       # The keys committed in CMakeLists.txt are upstream's. Repository secrets
-      # with these names replace them; an unset secret (including on pull
-      # requests from forks) leaves the CMake default in place.
+      # with these names replace them; an unset secret leaves the CMake
+      # default in place.
       - name: Configure project
         env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}

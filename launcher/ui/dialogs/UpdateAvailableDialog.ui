@@ -104,13 +104,6 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_2">
      <item>
-      <widget class="QPushButton" name="skipButton">
-       <property name="text">
-        <string>Skip This Version</string>
-       </property>
-      </widget>
-     </item>
-     <item>
       <spacer name="horizontalSpacer">
        <property name="orientation">
         <enum>Qt::Horizontal</enum>
@@ -126,7 +119,7 @@
      <item>
       <widget class="QPushButton" name="delayButton">
        <property name="text">
-        <string>Remind Me Later</string>
+        <string>Close</string>
        </property>
        <property name="checkable">
         <bool>false</bool>

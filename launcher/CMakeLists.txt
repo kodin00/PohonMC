@@ -147,8 +147,6 @@ set(NET_SOURCES
     net/NetRequest.cpp
     net/NetRequest.h
 
-    PineconeNetworkCheck.cpp
-    PineconeNetworkCheck.h
     net/flame/FetchFlameAPIKey.cpp
     net/flame/FetchFlameAPIKey.h
 )

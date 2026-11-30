@@ -31,7 +31,7 @@ class MacSparkleUpdater : public ExternalUpdater {
 
    public:
     /*!
-     * Start the Sparkle updater, which automatically checks for updates if necessary.
+     * Start the Sparkle updater for manual update checks.
      */
     MacSparkleUpdater();
     ~MacSparkleUpdater() override;
@@ -42,16 +42,6 @@ class MacSparkleUpdater : public ExternalUpdater {
     void checkForUpdates() override;
 
     /*!
-     * Indicates whether or not to check for updates automatically.
-     */
-    bool getAutomaticallyChecksForUpdates() override;
-
-    /*!
-     * Indicates the current automatic update check interval in seconds.
-     */
-    double getUpdateCheckInterval() override;
-
-    /*!
      * Indicates the set of Sparkle channels the updater is allowed to find new updates from.
      */
     QSet<QString> getAllowedChannels();
@@ -60,33 +50,6 @@ class MacSparkleUpdater : public ExternalUpdater {
      * Indicates whether or not beta updates should be checked for in addition to regular releases.
      */
     bool getBetaAllowed() override;
-
-    /*!
-     * Set whether or not to check for updates automatically.
-     *
-     * As per Sparkle documentation, "By default, Sparkle asks users on second launch for permission if they want
-     * automatic update checks enabled and sets this property based on their response. If SUEnableAutomaticChecks is
-     * set in the Info.plist, this permission request is not performed however.
-     *
-     * Setting this property will persist in the host bundle’s user defaults. Only set this property if you need
-     * dynamic behavior (e.g. user preferences).
-     *
-     * The update schedule cycle will be reset in a short delay after the property’s new value is set. This is to allow
-     * reverting this property without kicking off a schedule change immediately."
-     */
-    void setAutomaticallyChecksForUpdates(bool check) override;
-
-    /*!
-     * Set the current automatic update check interval in seconds.
-     *
-     * As per Sparkle documentation, "Setting this property will persist in the host bundle’s user defaults. For this
-     * reason, only set this property if you need dynamic behavior (eg user preferences). Otherwise prefer to set
-     * SUScheduledCheckInterval directly in your Info.plist.
-     *
-     * The update schedule cycle will be reset in a short delay after the property’s new value is set. This is to allow
-     * reverting this property without kicking off a schedule change immediately."
-     */
-    void setUpdateCheckInterval(double seconds) override;
 
     /*!
      * Clears all allowed Sparkle channels, returning to the default updater channel behavior.
