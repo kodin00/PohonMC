@@ -1388,13 +1388,8 @@ void Application::performMainStartupAction()
             }
         }
     }
-    if (!m_instanceIdToShowWindowOf.isEmpty()) {
-        auto inst = instances()->getInstanceById(m_instanceIdToShowWindowOf);
-        if (inst) {
-            qDebug() << "<> Showing window of instance " << m_instanceIdToShowWindowOf;
-            showInstanceWindow(inst);
-            return;
-        }
+    if (!m_instanceIdToShowWindowOf.isEmpty() && editInstance(instances()->getInstanceById(m_instanceIdToShowWindowOf))) {
+        return;
     }
     if (!m_mainWindow) {
         // normal main window
@@ -1579,9 +1574,8 @@ bool Application::launch(BaseInstance* instance,
     } else if (instance->isRunning()) {
         showInstanceWindow(instance, "console");
         return true;
-    } else if (instance->canEdit()) {
-        showInstanceWindow(instance);
-        return true;
+    } else {
+        return editInstance(instance);
     }
     return false;
 }
@@ -1657,7 +1651,7 @@ void Application::controllerFinished()
     const bool wasSuccessful = controller->wasSuccessful();
     // on success, do...
     if (wasSuccessful && controller->instance()->settings()->get("AutoCloseConsole").toBool()) {
-        if (extras.window) {
+        if (extras.window && extras.window->isWindow()) {
             QMetaObject::invokeMethod(extras.window, &QWidget::close, Qt::QueuedConnection);
         }
     }
@@ -1724,6 +1718,43 @@ ViewLogWindow* Application::showLogWindow()
     return m_viewLogWindow;
 }
 
+bool Application::editInstance(BaseInstance* instance)
+{
+    if (!instance || !instance->canEdit()) {
+        return false;
+    }
+    auto* mainWindow = showMainWindow();
+    if (auto* editor = mainWindow->instanceEditor()) {
+        if (editor->instanceId() == instance->id()) {
+            return true;
+        }
+        if (!editor->close()) {
+            return false;
+        }
+    }
+
+    const auto id = instance->id();
+    QMutexLocker locker(&m_instanceExtrasMutex);
+    auto* existingWindow = m_instanceExtras[id].window;
+    // Closing a standalone console clears its entry in on_windowClose().
+    locker.unlock();
+    if (existingWindow && !existingWindow->close()) {
+        return false;
+    }
+
+    auto* editor = new InstanceWindow(instance, mainWindow);
+    connect(editor, &InstanceWindow::isClosing, this, &Application::on_windowClose);
+    locker.relock();
+    auto& extras = m_instanceExtras[id];
+    extras.window = editor;
+    if (extras.controller) {
+        extras.controller->setParentWidget(editor);
+    }
+    locker.unlock();
+    mainWindow->showInstanceEditor(editor);
+    return true;
+}
+
 InstanceWindow* Application::showInstanceWindow(BaseInstance* instance, QString page)
 {
     if (!instance)
@@ -1733,7 +1764,9 @@ InstanceWindow* Application::showInstanceWindow(BaseInstance* instance, QString 
     auto& extras = m_instanceExtras[id];
     auto& window = extras.window;
 
-    if (window) {
+    if (window && !window->isWindow()) {
+        showMainWindow();
+    } else if (window) {
 // If the window is minimized on macOS or Windows, activate and bring it up
 #ifdef Q_OS_MACOS
         if (window->isMinimized()) {
@@ -1764,8 +1797,10 @@ InstanceWindow* Application::showInstanceWindow(BaseInstance* instance, QString 
 
 void Application::on_windowClose()
 {
-    m_openWindows--;
     auto instWindow = qobject_cast<InstanceWindow*>(sender());
+    if (!instWindow || instWindow->isWindow()) {
+        m_openWindows--;
+    }
     if (instWindow) {
         QMutexLocker locker(&m_instanceExtrasMutex);
         auto& extras = m_instanceExtras[instWindow->instanceId()];

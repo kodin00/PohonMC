@@ -58,6 +58,8 @@ class QLabel;
 class MinecraftLauncher;
 class BaseProfilerFactory;
 class InstanceView;
+class InstanceWindow;
+class QStackedLayout;
 class KonamiCode;
 class InstanceTask;
 class LabeledToolButton;
@@ -81,6 +83,10 @@ class MainWindow : public QMainWindow {
     void updatesAllowedChanged(bool allowed);
 
     void processURLs(QList<QUrl> urls);
+
+    InstanceWindow* instanceEditor() const { return m_instanceEditor; }
+    void showInstanceEditor(InstanceWindow* editor);
+
    signals:
     void isClosing();
 
@@ -225,6 +231,7 @@ class MainWindow : public QMainWindow {
     void setSelectedInstanceById(const QString& id);
     void updateStatusCenter();
     void setInstanceActionsEnabled(bool enabled);
+    void saveWindowState();
 
     void runModalTask(Task* task);
     void instanceFromInstanceTask(InstanceTask* task);
@@ -233,6 +240,9 @@ class MainWindow : public QMainWindow {
     Ui::MainWindow* ui;
     // these are managed by Qt's memory management model!
     InstanceView* view = nullptr;
+    QStackedLayout* m_instanceStack = nullptr;
+    InstanceWindow* m_instanceEditor = nullptr;
+    bool m_instanceToolbarVisible = true;
     InstanceProxyModel* proxymodel = nullptr;
     QLabel* m_statusLeft = nullptr;
     QLabel* m_statusCenter = nullptr;
