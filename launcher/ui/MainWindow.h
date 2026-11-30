@@ -146,7 +146,6 @@ class MainWindow : public QMainWindow {
 
     void on_actionMoreNews_triggered();
 
-
     void on_actionLaunchInstance_triggered();
 
     void on_actionKillInstance_triggered();
@@ -201,7 +200,6 @@ class MainWindow : public QMainWindow {
     void changeActiveAccount();
 
     void repopulateAccountsMenu();
-
 
     void konamiTriggered();
 
