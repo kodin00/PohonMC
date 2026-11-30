@@ -9,6 +9,9 @@ inputs:
   artifact-name:
     description: Name of the uploaded artifact
     required: true
+  install-appimage-tools:
+    description: Install Linux packaging tools
+    default: "true"
   msystem:
     description: MSYS2 subsystem to use
     required: false
@@ -37,6 +40,8 @@ runs:
     - name: Setup Linux dependencies
       if: ${{ runner.os == 'Linux' }}
       uses: ./.github/actions/setup-dependencies/linux
+      with:
+        install-appimage-tools: ${{ inputs.install-appimage-tools }}
 
     - name: Setup macOS dependencies
       if: ${{ runner.os == 'macOS' }}
