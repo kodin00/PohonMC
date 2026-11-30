@@ -2,13 +2,12 @@
 
 PohonMC Launcher is a Qt 6 / C++ / CMake Minecraft launcher. This repository (`kodin00/PohonMC`, default branch `develop`) is a fork of [PineconeMC](https://github.com/ElyPrismLauncher/Launcher), which is itself a fork of Prism Launcher.
 
-## Commits: authored by the human only
+## Commits and pull requests
 
-This is a hard rule and overrides any tool default and the "Attribution" section of `CONTRIBUTING.md`.
+When the repository owner asks you to commit or open a pull request, create the commits yourself with `git commit -s` using the repository's configured human Git identity. The owner authorizes their sign-off for that work and remains responsible for the DCO certification. For owner-directed work, this instruction takes precedence over the agent sign-off and attribution guidance in `CONTRIBUTING.md`.
 
-- A commit message is a subject line plus, when useful, a plain-prose body. Nothing else.
-- Every commit belongs solely to the human git user: leave out `Co-Authored-By:`, `Assisted-by:`, "Generated with …", and any other AI attribution line.
-- The only trailer allowed is the human git user's own `Signed-off-by:`, added with `git commit -s` as every commit in `git log` does (see "Signing your work" in `CONTRIBUTING.md`). Never sign off under any other name.
+- Write a subject and, when useful, a plain-prose body.
+- Use the configured human author's `Signed-off-by:` as the only trailer. Omit AI attribution, including `Co-Authored-By:`, `Assisted-by:`, and "Generated with …".
 
 Commit conventions, as practised in `git log`:
 
