@@ -53,7 +53,7 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
     Q_OBJECT
 
    public:
-    explicit InstanceWindow(BaseInstance* proc, QWidget* parent = 0);
+    explicit InstanceWindow(BaseInstance* instance, QWidget* parent = nullptr);
     virtual ~InstanceWindow() = default;
 
     bool selectPage(QString pageId) override;
@@ -80,6 +80,7 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
     void closeEvent(QCloseEvent*) override;
 
    private:
+    QWidget* createEditorHeader();
     void updateButtons();
 
    private:
@@ -87,7 +88,6 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
     BaseInstance* m_instance;
     bool m_doNotSave = false;
     PageContainer* m_container = nullptr;
-    QPushButton* m_closeButton = nullptr;
     QToolButton* m_launchButton = nullptr;
     QPushButton* m_killButton = nullptr;
 };

@@ -188,6 +188,7 @@ class Application : public QApplication {
      */
     bool openJsonEditor(const QString& filename);
 
+    bool editInstance(BaseInstance* instance);
     InstanceWindow* showInstanceWindow(BaseInstance* instance, QString page = QString());
     MainWindow* showMainWindow(bool minimized = false);
     ViewLogWindow* showLogWindow();

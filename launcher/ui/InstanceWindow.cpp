@@ -39,9 +39,10 @@
 
 #include <QCloseEvent>
 #include <QHBoxLayout>
-#include <QMessageBox>
+#include <QLabel>
 #include <QPushButton>
-#include <QScrollBar>
+#include <QShortcut>
+#include <QVBoxLayout>
 
 #include "ui/widgets/PageContainer.h"
 
@@ -52,28 +53,40 @@
 InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainWindow(parent), m_instance(instance)
 {
     setAttribute(Qt::WA_DeleteOnClose);
-
-    auto icon = APPLICATION->icons()->getIcon(m_instance->iconKey());
-    QString windowTitle = tr("Console window for ") + m_instance->name();
-
-    // Set window properties
-    {
-        setWindowIcon(icon);
-        setWindowTitle(windowTitle);
+    const bool embedded = parent != nullptr;
+    if (embedded) {
+        setWindowFlags(Qt::Widget);
+        setObjectName(QStringLiteral("instanceEditor"));
+    } else {
+        setWindowIcon(APPLICATION->icons()->getIcon(m_instance->iconKey()));
+        setWindowTitle(tr("Console window for %1").arg(m_instance->name()));
     }
 
-    // Add page container
-    {
-        auto provider = std::make_shared<InstancePageProvider>(m_instance);
-        m_container = new PageContainer(provider.get(), "console", this);
-        m_container->setParentContainer(this);
+    InstancePageProvider provider(m_instance);
+    m_container = new PageContainer(&provider, embedded ? QStringLiteral("version") : QStringLiteral("console"), this);
+    m_container->setParentContainer(this);
+    setContentsMargins(0, 0, 0, 0);
+    if (embedded) {
+        auto* content = new QWidget(this);
+        content->setAutoFillBackground(true);
+        auto* layout = new QVBoxLayout(content);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        layout->addWidget(createEditorHeader());
+        auto* divider = new QWidget(content);
+        divider->setBackgroundRole(QPalette::Mid);
+        divider->setAutoFillBackground(true);
+        divider->setFixedHeight(1);
+        layout->addWidget(divider);
+        layout->addWidget(m_container, 1);
+        setCentralWidget(content);
+    } else {
         setCentralWidget(m_container);
-        setContentsMargins(0, 0, 0, 0);
     }
 
     // Add custom buttons to the page container layout.
     {
-        auto horizontalLayout = new QHBoxLayout(this);
+        auto horizontalLayout = new QHBoxLayout;
         horizontalLayout->setObjectName(QStringLiteral("horizontalLayout"));
         horizontalLayout->setContentsMargins(0, 0, 6, 6);
 
@@ -102,10 +115,11 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
 
         updateButtons();
 
-        m_closeButton = new QPushButton(this);
-        m_closeButton->setText(tr("Close"));
-        horizontalLayout->addWidget(m_closeButton);
-        connect(m_closeButton, &QPushButton::clicked, this, &QMainWindow::close);
+        if (!embedded) {
+            auto* closeButton = new QPushButton(tr("Close"), this);
+            horizontalLayout->addWidget(closeButton);
+            connect(closeButton, &QPushButton::clicked, this, &QMainWindow::close);
+        }
 
         m_container->addButtons(horizontalLayout);
 
@@ -113,8 +127,7 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
         connect(APPLICATION, &Application::globalSettingsApplied, this, &InstanceWindow::updateButtons);
     }
 
-    // restore window state
-    {
+    if (!embedded) {
         auto base64State = APPLICATION->settings()->get("ConsoleWindowState").toString().toUtf8();
         restoreState(QByteArray::fromBase64(base64State));
         auto base64Geometry = APPLICATION->settings()->get("ConsoleWindowGeometry").toString().toUtf8();
@@ -139,7 +152,64 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
         static_cast<ManagedPackPage*>(m_container->getPage("managed_pack"))->setInstanceWindow(this);
     }
 
-    show();
+    if (!embedded) {
+        show();
+    }
+}
+
+QWidget* InstanceWindow::createEditorHeader()
+{
+    auto* header = new QWidget(this);
+    header->setBackgroundRole(QPalette::Base);
+    header->setAutoFillBackground(true);
+
+    auto* layout = new QHBoxLayout(header);
+    layout->setContentsMargins(12, 8, 12, 8);
+    layout->setSpacing(12);
+
+    auto* backButton = new QToolButton(header);
+    backButton->setObjectName(QStringLiteral("backToInstancesButton"));
+    backButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    const auto arrow = layoutDirection() == Qt::RightToLeft ? QStringLiteral("→") : QStringLiteral("←");
+    backButton->setText(tr("%1 Instances").arg(arrow));
+    backButton->setToolTip(tr("Back to instances"));
+    backButton->setFocusPolicy(Qt::StrongFocus);
+    connect(backButton, &QToolButton::clicked, this, &QWidget::close);
+    layout->addWidget(backButton);
+
+    auto* shortcut = new QShortcut(QKeySequence::Back, this);
+    shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(shortcut, &QShortcut::activated, this, &QWidget::close);
+
+    auto* icon = new QLabel(header);
+    icon->setFixedSize(32, 32);
+    layout->addWidget(icon);
+
+    auto* title = new QLabel(header);
+    title->setObjectName(QStringLiteral("instanceEditorTitle"));
+    title->setTextFormat(Qt::PlainText);
+    title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto font = title->font();
+    font.setBold(true);
+    if (font.pointSize() > 0) {
+        font.setPointSize(font.pointSize() + 3);
+    }
+    title->setFont(font);
+    layout->addWidget(title, 1);
+
+    const auto updateIdentity = [this, icon, title] {
+        icon->setPixmap(APPLICATION->icons()->getIcon(m_instance->iconKey()).pixmap(icon->size(), devicePixelRatioF()));
+        title->setText(m_instance->name());
+        title->setToolTip(m_instance->name().toHtmlEscaped());
+    };
+    updateIdentity();
+    connect(m_instance, &BaseInstance::propertiesChanged, header, updateIdentity);
+    connect(APPLICATION->icons(), &IconList::iconUpdated, header, [this, updateIdentity](const QString& key) {
+        if (key == m_instance->iconKey()) {
+            updateIdentity();
+        }
+    });
+    return header;
 }
 
 void InstanceWindow::on_instanceStatusChanged(BaseInstance::Status, BaseInstance::Status newStatus)
@@ -174,23 +244,21 @@ void InstanceWindow::runningStateChanged(bool running)
     updateButtons();
     m_container->refreshContainer();
     if (running) {
-        selectPage("log");
+        selectPage("console");
     }
 }
 
 void InstanceWindow::closeEvent(QCloseEvent* event)
 {
-    bool proceed = true;
-    if (!m_doNotSave) {
-        proceed &= m_container->prepareToClose();
-    }
-
-    if (!proceed) {
+    if (!m_doNotSave && !m_container->prepareToClose()) {
+        event->ignore();
         return;
     }
 
-    APPLICATION->settings()->set("ConsoleWindowState", QString::fromUtf8(saveState().toBase64()));
-    APPLICATION->settings()->set("ConsoleWindowGeometry", QString::fromUtf8(saveGeometry().toBase64()));
+    if (isWindow()) {
+        APPLICATION->settings()->set("ConsoleWindowState", QString::fromUtf8(saveState().toBase64()));
+        APPLICATION->settings()->set("ConsoleWindowGeometry", QString::fromUtf8(saveGeometry().toBase64()));
+    }
     emit isClosing();
     event->accept();
 }
@@ -222,9 +290,5 @@ BasePage* InstanceWindow::selectedPage() const
 
 bool InstanceWindow::requestClose()
 {
-    if (m_container->prepareToClose()) {
-        close();
-        return true;
-    }
-    return false;
+    return close();
 }

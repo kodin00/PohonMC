@@ -400,7 +400,7 @@
     <iconset theme="settings"/>
    </property>
    <property name="text">
-    <string>&amp;Edit...</string>
+    <string>&amp;Edit</string>
    </property>
    <property name="toolTip">
     <string>Change the instance settings, mods and versions.</string>

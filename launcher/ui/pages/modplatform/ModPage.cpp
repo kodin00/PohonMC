@@ -42,6 +42,7 @@
 
 #include <QDesktopServices>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QRegularExpression>
 
 #include <memory>
@@ -58,6 +59,24 @@ namespace ResourceDownload {
 ModPage::ModPage(ModDownloadDialog* dialog, BaseInstance& instance) : ResourcePage(dialog, instance)
 {
     connect(m_ui->resourceFilterButton, &QPushButton::clicked, this, &ModPage::filterMods);
+    m_ui->resourceSelectionButton->setToolTip(tr("Right-click a mod tile to select or deselect it for download."));
+}
+
+bool ModPage::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_ui->packView->viewport() &&
+        (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
+         event->type() == QEvent::MouseButtonRelease)) {
+        auto* mouseEvent = static_cast<QMouseEvent*>(event);
+        if (mouseEvent->button() == Qt::RightButton) {
+            if (event->type() != QEvent::MouseButtonRelease) {
+                onResourceToggle(m_ui->packView->indexAt(mouseEvent->position().toPoint()));
+            }
+            return true;
+        }
+    }
+
+    return ResourcePage::eventFilter(watched, event);
 }
 
 void ModPage::setFilterWidget(std::unique_ptr<ModFilterWidget>& widget)

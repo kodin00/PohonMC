@@ -135,6 +135,10 @@ void ResourceDownloadDialog::initializeContainer()
     m_container->addButtons(&m_buttons);
 
     connect(m_container, &PageContainer::selectedPageChanged, this, &ResourceDownloadDialog::selectedPageChanged);
+    for (auto* page : m_container->getPages()) {
+        auto* resourcePage = static_cast<ResourcePage*>(page);
+        connect(resourcePage->getModel(), &ResourceModel::pendingSelectionsChanged, this, &ResourceDownloadDialog::setButtonStatus);
+    }
 }
 
 void ResourceDownloadDialog::connectButtons()
@@ -185,7 +189,7 @@ void ResourceDownloadDialog::confirm()
             return;
         }
         for (const auto& dep : task->getDependecies()) {
-            addResource(dep->pack, dep->version, "dependency");
+            addResource(dep->pack, dep->version, *selectedPage(), "dependency");
             depNames << dep->pack->name;
         }
         dependencyExtraInfo = task->getExtraInfo();
@@ -234,10 +238,13 @@ ResourcePage* ResourceDownloadDialog::selectedPage()
     return result;
 }
 
-void ResourceDownloadDialog::addResource(ModPlatform::IndexedPack::Ptr pack, ModPlatform::IndexedVersion& ver, QString downloadReason)
+void ResourceDownloadDialog::addResource(ModPlatform::IndexedPack::Ptr pack,
+                                         ModPlatform::IndexedVersion& ver,
+                                         ResourcePage& page,
+                                         QString downloadReason)
 {
     removeResource(pack->name);
-    selectedPage()->addResourceToPage(pack, ver, getBaseModel(), std::move(downloadReason));
+    page.addResourceToPage(pack, ver, getBaseModel(), std::move(downloadReason));
     setButtonStatus();
 }
 
@@ -252,11 +259,15 @@ void ResourceDownloadDialog::removeResource(const QString& packName)
 void ResourceDownloadDialog::setButtonStatus()
 {
     auto selected = false;
+    auto pending = false;
     for (auto* page : m_container->getPages()) {
         auto* res = static_cast<ResourcePage*>(page);
         selected = selected || res->hasSelectedPacks();
+        pending = pending || res->getModel()->hasPendingSelections();
     }
-    m_buttons.button(QDialogButtonBox::Ok)->setEnabled(selected);
+    auto* okButton = m_buttons.button(QDialogButtonBox::Ok);
+    okButton->setEnabled(selected && !pending);
+    okButton->setText(pending ? tr("Loading selected versions...") : tr("Review and confirm"));
 }
 
 QList<ResourceDownloadDialog::DownloadTaskPtr> ResourceDownloadDialog::getTasks()

@@ -67,6 +67,7 @@
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QShortcut>
+#include <QStackedLayout>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QToolButton>
@@ -268,7 +269,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
         // FIXME: This is kinda weird. and bad. We need some kind of managed shutdown.
         auto q = new QShortcut(QKeySequence::Quit, this);
-        connect(q, &QShortcut::activated, APPLICATION, &Application::quit);
+        connect(q, &QShortcut::activated, this, [this] {
+            if (!m_instanceEditor || m_instanceEditor->close()) {
+                APPLICATION->quit();
+            }
+        });
     }
 
     // Konami Code
@@ -335,7 +340,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         view->setSourceOfGroupCollapseStatus(
             [](const QString& groupName) -> bool { return APPLICATION->instances()->isGroupCollapsed(groupName); });
         connect(view, &InstanceView::groupStateChanged, APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
-        ui->horizontalLayout->addWidget(view);
+        m_instanceStack = new QStackedLayout;
+        m_instanceStack->addWidget(view);
+        ui->horizontalLayout->addLayout(m_instanceStack);
     }
     // The cat background
     {
@@ -650,7 +657,7 @@ void MainWindow::repopulateAccountsMenu()
 
     auto accounts = APPLICATION->accounts();
     MinecraftAccountPtr defaultAccount = accounts->defaultAccount();
-    
+
     bool canChangeSkin = defaultAccount && (defaultAccount->accountType() == AccountType::MSA) && !defaultAccount->isActive();
     ui->actionManageSkins->setEnabled(canChangeSkin);
 
@@ -1351,7 +1358,7 @@ void MainWindow::globalSettingsClosed()
     updateStatusCenter();
     // This needs to be done to prevent UI elements disappearing in the event the config is changed
     // but Prism Launcher exits abnormally, causing the window state to never be saved:
-    APPLICATION->settings()->set("MainWindowState", QString::fromUtf8(saveState().toBase64()));
+    saveWindowState();
     update();
 }
 
@@ -1361,13 +1368,35 @@ void MainWindow::on_actionEditInstance_triggered()
         return;
 
     if (m_selectedInstance->canEdit()) {
-        APPLICATION->showInstanceWindow(m_selectedInstance);
+        APPLICATION->editInstance(m_selectedInstance);
     } else {
         CustomMessageBox::selectable(this, tr("Instance not editable"),
                                      tr("This instance is not editable. It may be broken, invalid, or too old. Check logs for details."),
                                      QMessageBox::Critical)
             ->show();
     }
+}
+
+void MainWindow::showInstanceEditor(InstanceWindow* editor)
+{
+    m_instanceEditor = editor;
+    m_instanceToolbarVisible = !ui->instanceToolBar->isHidden();
+    ui->instanceToolBar->hide();
+    ui->instanceToolBar->toggleViewAction()->setEnabled(false);
+    setSelectedInstanceById(editor->instanceId());
+    refreshCurrentInstance();
+
+    connect(editor, &InstanceWindow::isClosing, this, [this, editor] {
+        m_instanceEditor = nullptr;
+        m_instanceStack->setCurrentWidget(view);
+        m_instanceStack->removeWidget(editor);
+        ui->instanceToolBar->toggleViewAction()->setEnabled(true);
+        ui->instanceToolBar->setVisible(m_instanceToolbarVisible);
+        refreshCurrentInstance();
+        view->setFocus();
+    });
+    m_instanceStack->addWidget(editor);
+    m_instanceStack->setCurrentWidget(editor);
 }
 
 void MainWindow::on_actionManageSkins_triggered()
@@ -1550,10 +1579,29 @@ void MainWindow::on_actionViewSelectedInstFolder_triggered()
     }
 }
 
+void MainWindow::saveWindowState()
+{
+    // Save the user's toolbar preference while the editor has temporarily hidden it.
+    const bool restoreToolbar = m_instanceEditor && m_instanceToolbarVisible;
+    if (restoreToolbar) {
+        ui->instanceToolBar->show();
+    }
+    const auto state = saveState();
+    if (restoreToolbar) {
+        ui->instanceToolBar->hide();
+    }
+    APPLICATION->settings()->set("MainWindowState", QString::fromUtf8(state.toBase64()));
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    if (m_instanceEditor && !m_instanceEditor->close()) {
+        event->ignore();
+        return;
+    }
+
     // Save the window state and geometry.
-    APPLICATION->settings()->set("MainWindowState", QString::fromUtf8(saveState().toBase64()));
+    saveWindowState();
     APPLICATION->settings()->set("MainWindowGeometry", QString::fromUtf8(saveGeometry().toBase64()));
     instanceToolbarSetting->set(QString::fromUtf8(ui->instanceToolBar->getVisibilityState().toBase64()));
     event->accept();
@@ -1640,12 +1688,12 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
     QString id = current.data(InstanceList::InstanceIDRole).toString();
     m_selectedInstance = APPLICATION->instances()->getInstanceById(id);
     if (m_selectedInstance) {
-        ui->instanceToolBar->setEnabled(true);
-        setInstanceActionsEnabled(true);
-        ui->actionLaunchInstance->setEnabled(m_selectedInstance->canLaunch());
-
-        ui->actionKillInstance->setEnabled(m_selectedInstance->isRunning());
-        ui->actionExportInstance->setEnabled(m_selectedInstance->canExport());
+        const bool actionsAvailable = !m_instanceEditor;
+        ui->instanceToolBar->setEnabled(actionsAvailable);
+        setInstanceActionsEnabled(actionsAvailable);
+        ui->actionLaunchInstance->setEnabled(actionsAvailable && m_selectedInstance->canLaunch());
+        ui->actionKillInstance->setEnabled(actionsAvailable && m_selectedInstance->isRunning());
+        ui->actionExportInstance->setEnabled(actionsAvailable && m_selectedInstance->canExport());
         renameButton->setText(m_selectedInstance->name());
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
         updateStatusCenter();

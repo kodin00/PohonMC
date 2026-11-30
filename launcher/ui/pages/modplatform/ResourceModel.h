@@ -85,6 +85,9 @@ class ResourceModel : public QAbstractListModel {
     /** Applies any processing / extra requests needed to fully load the specified entry's information. */
     virtual void loadEntry(const QModelIndex&);
 
+    void loadVersions(const QModelIndex& index, bool toggleSelection = false);
+    bool hasPendingSelections() const;
+
     /** Schedule a refresh, clearing the current state. */
     void refresh();
 
@@ -142,12 +145,20 @@ class ResourceModel : public QAbstractListModel {
     void searchRequestFailed(QString reason, int network_error_code);
     void searchRequestAborted();
 
-    void versionRequestSucceeded(QVector<ModPlatform::IndexedVersion>&, QVariant, const QModelIndex&);
+    struct VersionRequest {
+        ModPlatform::IndexedPack::Ptr pack;
+        bool selectionPending = false;
+    };
+
+    QModelIndex indexForPack(const ModPlatform::IndexedPack::Ptr& pack) const;
+    ModPlatform::IndexedPack::Ptr cachedPack(const ModPlatform::IndexedPack::Ptr& pack) const;
+    QHash<const ModPlatform::IndexedPack*, VersionRequest> m_versionRequests;
 
     void infoRequestSucceeded(ModPlatform::IndexedPack::Ptr, const QModelIndex&);
 
    signals:
-    void versionListUpdated(const QModelIndex& index);
+    void versionListUpdated(const QModelIndex& index, const ModPlatform::IndexedPack::Ptr& pack, bool select);
+    void pendingSelectionsChanged();
     void projectInfoUpdated(const QModelIndex& index);
 };
 

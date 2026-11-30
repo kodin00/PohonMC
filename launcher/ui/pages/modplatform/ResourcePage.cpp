@@ -186,16 +186,9 @@ void ResourcePage::addSortings()
     }
 }
 
-bool ResourcePage::setCurrentPack(ModPlatform::IndexedPack::Ptr pack)
-{
-    QVariant v;
-    v.setValue(pack);
-    return m_model->setData(m_ui->packView->currentIndex(), v, Qt::UserRole);
-}
-
 ModPlatform::IndexedPack::Ptr ResourcePage::getCurrentPack() const
 {
-    return m_model->data(m_ui->packView->currentIndex(), Qt::UserRole).value<ModPlatform::IndexedPack::Ptr>();
+    return m_ui->packView->currentIndex().data(Qt::UserRole).value<ModPlatform::IndexedPack::Ptr>();
 }
 
 void ResourcePage::updateUi(const QModelIndex& index)
@@ -279,100 +272,71 @@ void ResourcePage::updateUi(const QModelIndex& index)
 
 void ResourcePage::updateSelectionButton()
 {
-    if (!isOpened || m_selectedVersionIndex < 0) {
+    auto currentPack = getCurrentPack();
+    if (!isOpened || !currentPack || !currentPack->versionsLoaded || m_selectedVersionIndex < 0 ||
+        m_selectedVersionIndex >= currentPack->versions.size()) {
         m_ui->resourceSelectionButton->setEnabled(false);
         return;
     }
 
     m_ui->resourceSelectionButton->setEnabled(true);
-    if (auto currentPack = getCurrentPack(); currentPack) {
-        if (currentPack->versionsLoaded && currentPack->versions.empty()) {
-            m_ui->resourceSelectionButton->setEnabled(false);
-            qWarning() << tr("No version available for the selected pack");
-        } else if (!currentPack->isVersionSelected(m_selectedVersionIndex)) {
-            m_ui->resourceSelectionButton->setText(tr("Select %1 for download").arg(resourceString()));
-        } else {
-            m_ui->resourceSelectionButton->setText(tr("Deselect %1 for download").arg(resourceString()));
-        }
+    if (currentPack->isVersionSelected(m_selectedVersionIndex)) {
+        m_ui->resourceSelectionButton->setText(tr("Deselect %1 for download").arg(resourceString()));
     } else {
-        qWarning() << "Tried to update the selected button but there is not a pack selected";
+        m_ui->resourceSelectionButton->setText(tr("Select %1 for download").arg(resourceString()));
     }
 }
 
-void ResourcePage::versionListUpdated(const QModelIndex& index)
+void ResourcePage::versionListUpdated(const QModelIndex& index, const ModPlatform::IndexedPack::Ptr& pack, bool select)
 {
-    if (index == m_ui->packView->currentIndex()) {
-        auto currentPack = getCurrentPack();
-
+    if (index.isValid() && index == m_ui->packView->currentIndex()) {
         m_ui->versionSelectionBox->blockSignals(true);
         m_ui->versionSelectionBox->clear();
         m_ui->versionSelectionBox->blockSignals(false);
 
-        if (currentPack) {
-            auto installedVersion = m_model->getInstalledPackVersion(currentPack);
-
-            for (int i = 0; i < currentPack->versions.size(); i++) {
-                auto& version = currentPack->versions[i];
-                if (!m_model->checkVersionFilters(version)) {
-                    continue;
-                }
-
-                auto versionText = version.version;
-                if (version.version_type.isValid()) {
-                    versionText += QString(" [%1]").arg(version.version_type.toString());
-                }
-                if (version.fileId == installedVersion) {
-                    versionText += tr(" [installed]", "Mod version select");
-                }
-
-                m_ui->versionSelectionBox->addItem(versionText, QVariant(i));
+        auto installedVersion = m_model->getInstalledPackVersion(pack);
+        for (int i = 0; i < pack->versions.size(); i++) {
+            const auto& version = pack->versions[i];
+            if (!m_model->checkVersionFilters(version)) {
+                continue;
             }
+            auto versionText = version.version;
+            if (version.version_type.isValid()) {
+                versionText += QString(" [%1]").arg(version.version_type.toString());
+            }
+            if (version.fileId == installedVersion) {
+                versionText += tr(" [installed]", "Mod version select");
+            }
+            m_ui->versionSelectionBox->addItem(versionText, QVariant(i));
         }
         if (m_ui->versionSelectionBox->count() == 0) {
             m_ui->versionSelectionBox->addItem(tr("No valid version found."), QVariant(-1));
             m_ui->resourceSelectionButton->setText(tr("Cannot select invalid version :("));
         }
-
-        if (m_enableQueue.contains(index.row())) {
-            m_enableQueue.remove(index.row());
-            onResourceToggle(index);
-        } else {
-            updateSelectionButton();
-        }
-    } else if (m_enableQueue.contains(index.row())) {
-        m_enableQueue.remove(index.row());
-        onResourceToggle(index);
+        updateSelectionButton();
+    }
+    if (select && pack->versionsLoaded) {
+        setResourceSelected(pack, true);
     }
 }
 
 void ResourcePage::onSelectionChanged(QModelIndex curr, [[maybe_unused]] QModelIndex prev)
 {
-    if (!curr.isValid()) {
+    auto currentPack = getCurrentPack();
+    if (!currentPack) {
+        updateSelectionButton();
         return;
     }
 
-    auto currentPack = getCurrentPack();
-
-    bool requestLoad = false;
-    if (!currentPack || !currentPack->versionsLoaded) {
+    if (!currentPack->versionsLoaded) {
+        m_ui->versionSelectionBox->clear();
         m_ui->resourceSelectionButton->setText(tr("Loading versions..."));
         m_ui->resourceSelectionButton->setEnabled(false);
-
-        requestLoad = true;
     } else {
-        versionListUpdated(curr);
+        versionListUpdated(curr, currentPack, false);
     }
 
-    if (currentPack && !currentPack->extraDataLoaded) {
-        requestLoad = true;
-    }
-
-    // we are already requesting this
-    if (m_enableQueue.contains(curr.row())) {
-        requestLoad = false;
-    }
-
-    if (requestLoad) {
+    if (!currentPack->versionsLoaded || !currentPack->extraDataLoaded) {
         m_model->loadEntry(curr);
     }
 
@@ -381,13 +345,13 @@ void ResourcePage::onSelectionChanged(QModelIndex curr, [[maybe_unused]] QModelI
 
 void ResourcePage::onVersionSelectionChanged(int index)
 {
-    m_selectedVersionIndex = m_ui->versionSelectionBox->itemData(index).toInt();
+    m_selectedVersionIndex = index < 0 ? -1 : m_ui->versionSelectionBox->itemData(index).toInt();
     updateSelectionButton();
 }
 
 void ResourcePage::addResourceToDialog(ModPlatform::IndexedPack::Ptr pack, ModPlatform::IndexedVersion& version)
 {
-    m_parentDialog->addResource(std::move(pack), version);
+    m_parentDialog->addResource(std::move(pack), version, *this);
 }
 
 void ResourcePage::removeResourceFromDialog(const QString& packName)
@@ -406,12 +370,15 @@ void ResourcePage::addResourceToPage(ModPlatform::IndexedPack::Ptr pack,
 
 void ResourcePage::modelReset()
 {
-    m_enableQueue.clear();
+    m_ui->versionSelectionBox->clear();
+    m_ui->packDescription->clear();
+    updateSelectionButton();
 }
 
 void ResourcePage::removeResourceFromPage(const QString& name)
 {
     m_model->removePack(name);
+    updateSelectionButton();
 }
 
 void ResourcePage::onResourceSelected()
@@ -421,7 +388,7 @@ void ResourcePage::onResourceSelected()
     }
 
     auto currentPack = getCurrentPack();
-    if (!currentPack || !currentPack->versionsLoaded || currentPack->versions.size() < m_selectedVersionIndex) {
+    if (!currentPack || !currentPack->versionsLoaded || m_selectedVersionIndex >= currentPack->versions.size()) {
         return;
     }
 
@@ -433,59 +400,41 @@ void ResourcePage::onResourceSelected()
         addResourceToDialog(currentPack, version);
     }
 
-    // Save the modified pack (and prevent warning in release build)
-    [[maybe_unused]] bool set = setCurrentPack(currentPack);
-    Q_ASSERT(set);
-
     updateSelectionButton();
-
-    /* Force redraw on the resource list when the selection changes */
-    m_ui->packView->repaint();
 }
 
 void ResourcePage::onResourceToggle(const QModelIndex& index)
 {
-    const bool isSelected = index == m_ui->packView->currentIndex();
-    auto pack = m_model->data(index, Qt::UserRole).value<ModPlatform::IndexedPack::Ptr>();
-
-    if (pack->versionsLoaded) {
-        if (pack->isAnyVersionSelected()) {
-            removeResourceFromDialog(pack->name);
-        } else {
-            auto version = std::find_if(pack->versions.begin(), pack->versions.end(), [this](const ModPlatform::IndexedVersion& version) {
-                return m_model->checkVersionFilters(version);
-            });
-
-            if (version == pack->versions.end()) {
-                auto* errorMessage = new QMessageBox(
-                    QMessageBox::Warning, tr("No versions available"),
-                    tr("No versions for '%1' are available.\nThe author likely blocked third-party launchers.").arg(pack->name),
-                    QMessageBox::Ok, this);
-
-                errorMessage->open();
-            } else {
-                addResourceToDialog(pack, *version);
-            }
-        }
-
-        if (isSelected) {
-            updateSelectionButton();
-        }
-
-        // force update
-        QVariant variant;
-        variant.setValue(pack);
-        m_model->setData(index, variant, Qt::UserRole);
-    } else {
-        // the model is just 1 dimensional so this is fine
-        m_enableQueue.insert(index.row());
-
-        // we can't be sure that this hasn't already been requested...
-        // but this does the job well enough and there's not much point preventing edgecases
-        if (!isSelected) {
-            m_model->loadEntry(index);
-        }
+    const auto pack = index.data(Qt::UserRole).value<ModPlatform::IndexedPack::Ptr>();
+    if (!pack) {
+        return;
     }
+    if (!pack->versionsLoaded) {
+        m_model->loadVersions(index, true);
+        return;
+    }
+    setResourceSelected(pack, !pack->isAnyVersionSelected());
+}
+
+void ResourcePage::setResourceSelected(const ModPlatform::IndexedPack::Ptr& pack, bool selected)
+{
+    if (!selected) {
+        removeResourceFromDialog(pack->name);
+        return;
+    }
+    auto version = std::find_if(pack->versions.begin(), pack->versions.end(),
+                                [this](const auto& version) { return m_model->checkVersionFilters(version); });
+    if (version == pack->versions.end()) {
+        auto* errorMessage =
+            new QMessageBox(QMessageBox::Warning, tr("No versions available"),
+                            tr("No versions for '%1' are available.\nThe author likely blocked third-party launchers.").arg(pack->name),
+                            QMessageBox::Ok, this);
+        errorMessage->setAttribute(Qt::WA_DeleteOnClose);
+        errorMessage->open();
+        return;
+    }
+    addResourceToDialog(pack, *version);
+    updateSelectionButton();
 }
 
 void ResourcePage::openUrl(const QUrl& url)
@@ -588,7 +537,7 @@ void ResourcePage::openProject(const QVariant& projectID)
     m_ui->gridLayout_4->addWidget(buttonBox, 1, 2);
 
     connect(m_ui->versionSelectionBox, &QComboBox::currentIndexChanged, this,
-            [this, okBtn](int index) { okBtn->setEnabled(m_ui->versionSelectionBox->itemData(index).toInt() >= 0); });
+            [this, okBtn](int index) { okBtn->setEnabled(index >= 0 && m_ui->versionSelectionBox->itemData(index).toInt() >= 0); });
 
     auto jump = [this] {
         if (m_model->rowCount({}) > 0) {
