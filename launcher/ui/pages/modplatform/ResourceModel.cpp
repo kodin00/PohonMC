@@ -9,6 +9,7 @@
 #include <QList>
 #include <QMessageBox>
 #include <QPixmapCache>
+#include <QPointer>
 #include <QUrl>
 #include <algorithm>
 #include <memory>
@@ -84,8 +85,13 @@ auto ResourceModel::data(const QModelIndex& index, int role) const -> QVariant
             return pack->name;
         case UserDataTypes::DESCRIPTION:
             return pack->description;
-        case Qt::CheckStateRole:
+        case Qt::CheckStateRole: {
+            const auto request = m_versionRequests.constFind(pack.get());
+            if (request != m_versionRequests.constEnd() && request->selectionPending) {
+                return Qt::PartiallyChecked;
+            }
             return pack->isAnyVersionSelected() ? Qt::Checked : Qt::Unchecked;
+        }
         case UserDataTypes::INSTALLED:
             return this->isPackInstalled(pack);
         default:
@@ -208,44 +214,15 @@ void ResourceModel::search()
 
 void ResourceModel::loadEntry(const QModelIndex& entry)
 {
-    const auto& pack = m_packs[entry.row()];
-
-    if (!hasActiveInfoJob()) {
-        m_current_info_job.clear();
-    }
-
-    if (!pack->versionsLoaded) {
-        auto args{ createVersionsArguments(entry) };
-        ResourceAPI::Callback<QVector<ModPlatform::IndexedVersion>> callbacks{};
-
-        auto addonId = pack->addonId;
-        // Use default if no callbacks are set
-        if (!callbacks.on_succeed) {
-            callbacks.on_succeed = [this, entry, addonId](auto& doc) {
-                if (!s_running_models.constFind(this).value()) {
-                    return;
-                }
-                versionRequestSucceeded(doc, addonId, entry);
-            };
-        }
-        if (!callbacks.on_fail) {
-            callbacks.on_fail = [](const QString& reason, int) {
-                QMessageBox::critical(nullptr, tr("Error"),
-                                      tr("A network error occurred. Could not load project versions: %1").arg(reason));
-            };
-        }
-
-        if (auto job = m_api->getProjectVersions(std::move(args), std::move(callbacks)); job) {
-            runInfoJob(job);
-        }
-    }
+    const auto pack = m_packs.at(entry.row());
+    loadVersions(entry);
 
     if (!pack->extraDataLoaded) {
         auto args{ createInfoArguments(entry) };
         ResourceAPI::Callback<ModPlatform::IndexedPack::Ptr> callbacks{};
 
-        callbacks.on_succeed = [this, entry](auto& newpack) {
-            if (!s_running_models.constFind(this).value()) {
+        callbacks.on_succeed = [this, entry = QPersistentModelIndex(entry)](auto& newpack) {
+            if (!s_running_models.constFind(this).value() || !entry.isValid()) {
                 return;
             }
             infoRequestSucceeded(newpack, entry);
@@ -269,22 +246,69 @@ void ResourceModel::loadEntry(const QModelIndex& entry)
     }
 }
 
+void ResourceModel::loadVersions(const QModelIndex& index, bool toggleSelection)
+{
+    const auto pack = m_packs.at(index.row());
+    if (pack->versionsLoaded) {
+        return;
+    }
+
+    if (auto request = m_versionRequests.find(pack.get()); request != m_versionRequests.end()) {
+        if (toggleSelection) {
+            request->selectionPending = !request->selectionPending;
+            emit dataChanged(index, index, { Qt::CheckStateRole });
+            emit pendingSelectionsChanged();
+        }
+        return;
+    }
+
+    ResourceAPI::Callback<QVector<ModPlatform::IndexedVersion>> callbacks;
+    callbacks.on_succeed = [pack](auto& versions) {
+        pack->versions = std::move(versions);
+        pack->versionsLoaded = true;
+    };
+    callbacks.on_fail = [model = QPointer<ResourceModel>(this)](const QString& reason, int) {
+        if (model) {
+            QMessageBox::critical(nullptr, tr("Error"), tr("A network error occurred. Could not load project versions: %1").arg(reason));
+        }
+    };
+
+    auto job = m_api->getProjectVersions(createVersionsArguments(index), std::move(callbacks));
+    if (!job) {
+        emit versionListUpdated(index, pack, false);
+        return;
+    }
+
+    m_versionRequests.insert(pack.get(), { pack, toggleSelection });
+    connect(job.get(), &Task::finished, this, [this, pack] {
+        const auto request = m_versionRequests.take(pack.get());
+        const auto index = indexForPack(pack);
+        if (index.isValid()) {
+            emit dataChanged(index, index, { Qt::CheckStateRole });
+        }
+        emit versionListUpdated(index, pack, request.selectionPending);
+        if (request.selectionPending) {
+            emit pendingSelectionsChanged();
+        }
+    });
+
+    if (toggleSelection) {
+        emit dataChanged(index, index, { Qt::CheckStateRole });
+        emit pendingSelectionsChanged();
+    }
+    runInfoJob(std::move(job));
+}
+
+bool ResourceModel::hasPendingSelections() const
+{
+    return std::ranges::any_of(m_versionRequests, [](const VersionRequest& request) { return request.selectionPending; });
+}
+
 void ResourceModel::refresh()
 {
-    bool resetRequested = false;
-
-    if (hasActiveInfoJob()) {
-        m_current_info_job.abort();
-        resetRequested = true;
-    }
-
     if (hasActiveSearchJob()) {
-        m_current_search_job->abort();
-        resetRequested = true;
-    }
-
-    if (resetRequested) {
         m_search_state = SearchState::ResetRequested;
+        m_current_search_job->abort();
         return;
     }
 
@@ -389,20 +413,10 @@ std::optional<QIcon> ResourceModel::getIcon(QModelIndex& index, const QUrl& url)
 void ResourceModel::searchRequestSucceeded(QList<ModPlatform::IndexedPack::Ptr>& newList)
 {
     QList<ModPlatform::IndexedPack::Ptr> filteredNewList;
-    for (auto pack : newList) {
-        ModPlatform::IndexedPack::Ptr p;
-        if (auto sel = std::ranges::find_if(m_selected,
-                                            [&pack](const DownloadTaskPtr& i) {
-                                                const auto ipack = i->getPack();
-                                                return ipack->provider == pack->provider && ipack->addonId == pack->addonId;
-                                            });
-            sel != m_selected.end()) {
-            p = sel->get()->getPack();
-        } else {
-            p = pack;
-        }
-        if (checkFilters(p)) {
-            filteredNewList << p;
+    for (const auto& pack : newList) {
+        auto cached = cachedPack(pack);
+        if (checkFilters(cached)) {
+            filteredNewList << cached;
         }
     }
 
@@ -427,8 +441,8 @@ void ResourceModel::searchRequestForOneSucceeded(ModPlatform::IndexedPack::Ptr p
 {
     m_search_state = SearchState::Finished;
 
-    beginInsertRows(QModelIndex(), m_packs.size(), m_packs.size() + 1);
-    m_packs.append(pack);
+    beginInsertRows(QModelIndex(), m_packs.size(), m_packs.size());
+    m_packs.append(cachedPack(pack));
     endInsertRows();
 }
 
@@ -472,27 +486,24 @@ void ResourceModel::searchRequestAborted()
     search();
 }
 
-void ResourceModel::versionRequestSucceeded(QVector<ModPlatform::IndexedVersion>& doc, QVariant pack, const QModelIndex& index)
+QModelIndex ResourceModel::indexForPack(const ModPlatform::IndexedPack::Ptr& pack) const
 {
-    auto currentPack = data(index, Qt::UserRole).value<ModPlatform::IndexedPack::Ptr>();
+    return index(m_packs.indexOf(pack));
+}
 
-    // Check if the index is still valid for this resource or not
-    if (pack != currentPack->addonId) {
-        return;
+ModPlatform::IndexedPack::Ptr ResourceModel::cachedPack(const ModPlatform::IndexedPack::Ptr& pack) const
+{
+    const auto selected = std::ranges::find_if(m_selected, [&pack](const DownloadTaskPtr& task) {
+        const auto selectedPack = task->getPack();
+        return selectedPack->provider == pack->provider && selectedPack->addonId == pack->addonId;
+    });
+    if (selected != m_selected.end()) {
+        return (*selected)->getPack();
     }
-
-    currentPack->versions = doc;
-    currentPack->versionsLoaded = true;
-
-    // Cache info :^)
-    QVariant newPack;
-    newPack.setValue(currentPack);
-    if (!setData(index, newPack, Qt::UserRole)) {
-        qWarning() << "Failed to cache resource versions!";
-        return;
-    }
-
-    emit versionListUpdated(index);
+    const auto request = std::ranges::find_if(m_versionRequests, [&pack](const VersionRequest& request) {
+        return request.selectionPending && request.pack->provider == pack->provider && request.pack->addonId == pack->addonId;
+    });
+    return request == m_versionRequests.end() ? pack : request->pack;
 }
 
 void ResourceModel::infoRequestSucceeded(ModPlatform::IndexedPack::Ptr pack, const QModelIndex& index)
@@ -500,7 +511,7 @@ void ResourceModel::infoRequestSucceeded(ModPlatform::IndexedPack::Ptr pack, con
     auto currentPack = data(index, Qt::UserRole).value<ModPlatform::IndexedPack::Ptr>();
 
     // Check if the index is still valid for this resource or not
-    if (pack->addonId != currentPack->addonId) {
+    if (!currentPack || pack->addonId != currentPack->addonId) {
         return;
     }
 
@@ -522,7 +533,11 @@ void ResourceModel::addPack(ModPlatform::IndexedPack::Ptr pack,
                             QString downloadReason)
 {
     version.is_currently_selected = true;
+    const auto index = indexForPack(pack);
     m_selected.append(makeShared<ResourceDownloadTask>(std::move(pack), version, packs, isIndexed, std::move(downloadReason)));
+    if (index.isValid()) {
+        emit dataChanged(index, index, { Qt::CheckStateRole });
+    }
 }
 
 void ResourceModel::removePack(const QString& rem)
@@ -548,6 +563,10 @@ void ResourceModel::removePack(const QString& rem)
     }
     for (auto& ver : pack->get()->versions) {
         ver.is_currently_selected = false;
+    }
+    const auto index = indexForPack(*pack);
+    if (index.isValid()) {
+        emit dataChanged(index, index, { Qt::CheckStateRole });
     }
 }
 

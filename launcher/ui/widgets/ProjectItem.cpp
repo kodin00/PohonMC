@@ -189,7 +189,9 @@ QStyleOptionViewItem ProjectItemDelegate::makeCheckboxStyleOption(const QStyleOp
 
     checkboxOpt.state &= ~QStyle::State_HasFocus;
 
-    if (checkboxOpt.checkState == Qt::Checked)
+    if (checkboxOpt.checkState == Qt::PartiallyChecked)
+        checkboxOpt.state |= QStyle::State_NoChange;
+    else if (checkboxOpt.checkState == Qt::Checked)
         checkboxOpt.state |= QStyle::State_On;
     else
         checkboxOpt.state |= QStyle::State_Off;

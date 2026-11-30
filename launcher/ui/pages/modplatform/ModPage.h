@@ -48,6 +48,7 @@ class ModPage : public ResourcePage {
     QString resourceString() const override { return tr("mod"); }
 
     QMap<QString, QString> urlHandlers() const override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
     void addResourceToPage(ModPlatform::IndexedPack::Ptr /*unused*/,
                            ModPlatform::IndexedVersion& /*unused*/,

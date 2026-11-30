@@ -59,7 +59,6 @@ class ResourcePage : public QWidget, public BasePage {
     /** Programatically set the term in the search bar. */
     void setSearchTerm(const QString&);
 
-    bool setCurrentPack(ModPlatform::IndexedPack::Ptr);
     auto getCurrentPack() const -> ModPlatform::IndexedPack::Ptr;
     auto getDialog() const -> const ResourceDownloadDialog* { return m_parentDialog; }
     auto getModel() const -> ResourceModel* { return m_model; }
@@ -72,7 +71,7 @@ class ResourcePage : public QWidget, public BasePage {
    public slots:
     virtual void updateUi(const QModelIndex& index);
     virtual void updateSelectionButton();
-    virtual void versionListUpdated(const QModelIndex& index);
+    virtual void versionListUpdated(const QModelIndex& index, const ModPlatform::IndexedPack::Ptr& pack, bool select);
 
     void addResourceToDialog(ModPlatform::IndexedPack::Ptr, ModPlatform::IndexedVersion&);
     void removeResourceFromDialog(const QString& packName);
@@ -121,9 +120,8 @@ class ResourcePage : public QWidget, public BasePage {
 
     bool m_doNotJumpToMod = false;
 
-    QSet<int> m_enableQueue;
-
    private:
+    void setResourceSelected(const ModPlatform::IndexedPack::Ptr& pack, bool selected);
     bool m_suppressInitialSearch = false;
 };
 
