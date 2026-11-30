@@ -37,33 +37,6 @@ on:
 
       # Workflows
       - ".github/workflows/nix.yml"
-  pull_request:
-    paths:
-      # File types
-      - "**.cpp"
-      - "**.h"
-      - "**.java"
-      - "**.ui"
-
-      # Build files
-      - "**.nix"
-      - "nix/**"
-      - "flake.lock"
-
-      # Directories
-      - "buildconfig/**"
-      - "cmake/**"
-      - "launcher/**"
-      - "libraries/**"
-      - "program_info/**"
-      - "tests/**"
-
-      # Files
-      - "CMakeLists.txt"
-      - "COPYING.md"
-
-      # Workflows
-      - ".github/workflows/nix.yml"
   workflow_dispatch:
     inputs:
       release-build:
@@ -105,17 +78,8 @@ jobs:
       - name: Install Nix
         uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
 
-        # For PRs
-      - name: Setup Nix Magic Cache
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: DeterminateSystems/magic-nix-cache-action@908b263ff629f4cc17666315b7fd3ec127c6244d # v14
-        with:
-          diagnostic-endpoint: ""
-          use-flakehub: false
-
       - name: Check Cachix configuration
         id: cachix
-        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
         env:
           CACHE_NAME: ${{ vars.CACHIX_CACHE_NAME }}
           AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
