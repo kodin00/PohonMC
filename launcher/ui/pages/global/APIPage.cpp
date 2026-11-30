@@ -49,7 +49,6 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
-#include "PineconeNetworkCheck.h"
 #include "net/PasteUpload.h"
 #include "net/flame/FetchFlameAPIKey.h"
 #include "settings/SettingsObject.h"
@@ -94,22 +93,17 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
     connect(ui->pasteTypeComboBox, currentIndexChangedSignal, this, &APIPage::updateBaseURLNote);
     connect(ui->baseURLEntry, &QLineEdit::textEdited, this, &APIPage::resetBaseURLNote);
 
-    onAutoServersChanged();
-    connect(ui->autoServersCheckBox, &QCheckBox::checkStateChanged, this, &APIPage::onAutoServersChanged);
     connect(ui->setHostedServers, &QPushButton::clicked, this, [this] {
-        constexpr auto key = PineconeNetworkCheck::Result::UsePrimary;
-        ui->metaURL->setText(PineconeNetworkCheck::metaUrls().value(key));
-        ui->legacyFMLLibsURL->setText(PineconeNetworkCheck::fmlLibsUrls().value(key));
+        ui->metaURL->clear();
+        ui->legacyFMLLibsURL->clear();
     });
     connect(ui->setGitHubNew, &QPushButton::clicked, this, [this] {
-        constexpr auto key = PineconeNetworkCheck::Result::UseNewFallback;
-        ui->metaURL->setText(PineconeNetworkCheck::metaUrls().value(key));
-        ui->legacyFMLLibsURL->setText(PineconeNetworkCheck::fmlLibsUrls().value(key));
+        ui->metaURL->setText("https://pineconemc.github.io/meta/v1/");
+        ui->legacyFMLLibsURL->setText("https://pineconemc.github.io/files/fmllibs/");
     });
     connect(ui->setGitHubOld, &QPushButton::clicked, this, [this] {
-        constexpr auto key = PineconeNetworkCheck::Result::UseOldFallback;
-        ui->metaURL->setText(PineconeNetworkCheck::metaUrls().value(key));
-        ui->legacyFMLLibsURL->setText(PineconeNetworkCheck::fmlLibsUrls().value(key));
+        ui->metaURL->setText("https://elyprismlauncher.github.io/meta/v1/");
+        ui->legacyFMLLibsURL->setText("https://elyprismlauncher.github.io/files/fmllibs/");
     });
 
     connect(ui->fetchFlameKey, &QPushButton::clicked, this, [this] {
@@ -155,21 +149,6 @@ void APIPage::updateBaseURLPlaceholder(int index)
     ui->baseURLEntry->setPlaceholderText(pasteDefaultURL);
 }
 
-void APIPage::onAutoServersChanged() const
-{
-    const bool autoServers = ui->autoServersCheckBox->isChecked();
-    ui->setHostedServers->setEnabled(!autoServers);
-    ui->setGitHubNew->setEnabled(!autoServers);
-    ui->setGitHubOld->setEnabled(!autoServers);
-
-    ui->metaURL->setEnabled(!autoServers);
-    ui->legacyFMLLibsURL->setEnabled(!autoServers);
-    if (autoServers) {
-        ui->metaURL->clear();
-        ui->legacyFMLLibsURL->clear();
-    }
-}
-
 void APIPage::loadSettings()
 {
     auto s = APPLICATION->settings();
@@ -208,8 +187,6 @@ void APIPage::loadSettings()
     QString customUserAgent = s->get("UserAgentOverride").toString();
     ui->userAgentLineEdit->setText(customUserAgent);
     ui->technicClientID->setText(s->get("TechnicClientID").toString());
-
-    ui->autoServersCheckBox->setChecked(s->get("PineconeAutoServers").toBool());
 }
 
 void APIPage::applySettings()
@@ -261,8 +238,6 @@ void APIPage::applySettings()
     s->set("ModrinthToken", modrinthToken);
     s->set("UserAgentOverride", ui->userAgentLineEdit->text());
     s->set("TechnicClientID", ui->technicClientID->text());
-
-    s->set("PineconeAutoServers", ui->autoServersCheckBox->isChecked());
 }
 
 bool APIPage::apply()

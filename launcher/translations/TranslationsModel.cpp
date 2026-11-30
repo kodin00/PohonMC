@@ -267,11 +267,9 @@ void TranslationsModel::reloadLocalFiles()
     QMap<QString, Language> languages = { { g_defaultLangCode, Language(g_defaultLangCode) } };
 
     const auto indexPath = d->m_dir.absoluteFilePath("index_v2.json");
-    if (!QFileInfo::exists(indexPath)) {
-        downloadIndex();
-        return;
+    if (QFileInfo::exists(indexPath)) {
+        readIndex(indexPath, languages);
     }
-    readIndex(indexPath, languages);
     auto entries = d->m_dir.entryInfoList({ "mmc_*.qm", "*.po" }, QDir::Files | QDir::NoDotAndDotDot);
     for (auto& entry : entries) {
         auto completeSuffix = entry.completeSuffix();
@@ -295,11 +293,9 @@ void TranslationsModel::reloadLocalFiles()
                 language.localFileType = fileType;
             }
         } else {
-            if (fileType == FileType::Po) {
-                Language localFound(langCode);
-                localFound.localFileType = FileType::Po;
-                languages.insert(langCode, localFound);
-            }
+            Language localFound(langCode);
+            localFound.localFileType = fileType;
+            languages.insert(langCode, localFound);
         }
     }
 
@@ -577,7 +573,7 @@ void TranslationsModel::updateLanguage(const QString& key)
         qWarning() << "Cannot update invalid language" << key;
         return;
     }
-    if (!found->updated) {
+    if (!found->updated && !found->fileName.isEmpty()) {
         downloadTranslation(key);
     }
 }

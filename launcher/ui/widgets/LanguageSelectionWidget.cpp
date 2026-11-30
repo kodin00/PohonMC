@@ -3,12 +3,13 @@
 #include <QCheckBox>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPushButton>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include "Application.h"
-#include "settings/SettingsObject.h"
 #include "BuildConfig.h"
 #include "settings/Setting.h"
+#include "settings/SettingsObject.h"
 #include "translations/TranslationsModel.h"
 
 LanguageSelectionWidget::LanguageSelectionWidget(QWidget* parent) : QWidget(parent)
@@ -25,6 +26,9 @@ LanguageSelectionWidget::LanguageSelectionWidget(QWidget* parent) : QWidget(pare
     languageView->header()->setCascadingSectionResizes(true);
     languageView->header()->setStretchLastSection(false);
     verticalLayout->addWidget(languageView);
+    m_downloadLanguagesButton = new QPushButton(this);
+    connect(m_downloadLanguagesButton, &QPushButton::clicked, APPLICATION->translations(), &TranslationsModel::downloadIndex);
+    verticalLayout->addWidget(m_downloadLanguagesButton, 0, Qt::AlignLeft);
     helpUsLabel = new QLabel(this);
     helpUsLabel->setObjectName(QStringLiteral("helpUsLabel"));
     helpUsLabel->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
@@ -63,6 +67,7 @@ void LanguageSelectionWidget::retranslate()
     QString text = tr("Don't see your language or the quality is poor?<br/><a href=\"%1\">Help us with translations!</a>")
                        .arg(BuildConfig.TRANSLATIONS_URL);
     helpUsLabel->setText(text);
+    m_downloadLanguagesButton->setText(tr("Download Languages"));
     formatCheckbox->setText(tr("Use system regional standards"));
 }
 

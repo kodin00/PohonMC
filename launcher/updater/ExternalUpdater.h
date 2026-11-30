@@ -27,9 +27,6 @@
  *
  * To implement the updater on a new platform, create a new class that inherits from this class and
  * implement the pure virtual functions.
- *
- * The initializer of the new class should have the side effect of starting the automatic updater. That is,
- * once the class is initialized, the program should automatically check for updates if necessary.
  */
 class ExternalUpdater : public QObject {
     Q_OBJECT
@@ -41,29 +38,9 @@ class ExternalUpdater : public QObject {
     virtual void checkForUpdates() = 0;
 
     /*!
-     * Indicates whether or not to check for updates automatically.
-     */
-    virtual bool getAutomaticallyChecksForUpdates() = 0;
-
-    /*!
-     * Indicates the current automatic update check interval in seconds.
-     */
-    virtual double getUpdateCheckInterval() = 0;
-
-    /*!
      * Indicates whether or not beta updates should be checked for in addition to regular releases.
      */
     virtual bool getBetaAllowed() = 0;
-
-    /*!
-     * Set whether or not to check for updates automatically.
-     */
-    virtual void setAutomaticallyChecksForUpdates(bool check) = 0;
-
-    /*!
-     * Set the current automatic update check interval in seconds.
-     */
-    virtual void setUpdateCheckInterval(double seconds) = 0;
 
     /*!
      * Set whether or not beta updates should be checked for in addition to regular releases.

@@ -23,13 +23,12 @@
 #include "PrismExternalUpdater.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QMessageBox>
 #include <QProcess>
 #include <QProgressDialog>
 #include <QSettings>
-#include <QTimer>
-#include <algorithm>
 #include <memory>
 
 #include "StringUtils.h"
@@ -42,11 +41,7 @@ class PrismExternalUpdater::Private {
    public:
     QDir appDir;
     QDir dataDir;
-    QTimer updateTimer;
     bool allowBeta{};
-    bool autoCheck{};
-    double updateInterval{};
-    QDateTime lastCheck;
     std::unique_ptr<QSettings> settings;
 
     QWidget* parent{};
@@ -60,48 +55,22 @@ PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDi
     auto settingsFile = priv->dataDir.absoluteFilePath("prismlauncher_update.cfg");
     priv->settings = std::make_unique<QSettings>(settingsFile, QSettings::Format::IniFormat);
     priv->allowBeta = priv->settings->value("allow_beta", false).toBool();
-    priv->autoCheck = priv->settings->value("auto_check", true).toBool();
-    bool intervalOk = false;
-    // default once per day
-    priv->updateInterval = priv->settings->value("update_interval", 86400).toInt(&intervalOk);
-    if (!intervalOk) {
-        priv->updateInterval = 86400;
-    }
-    if (const auto lastCheck = priv->settings->value("last_check"); !lastCheck.isNull() && lastCheck.isValid()) {
-        priv->lastCheck = QDateTime::fromString(lastCheck.toString(), Qt::ISODate);
-    }
     priv->parent = parent;
-    connectTimer();
-    resetAutoCheckTimer();
-    if (priv->updateInterval == 0) {  // "On Launch"
-        checkForUpdates(false);
-    }
 }
 
 PrismExternalUpdater::~PrismExternalUpdater()
 {
-    if (priv->updateTimer.isActive()) {
-        priv->updateTimer.stop();
-    }
-    disconnectTimer();
     priv->settings->sync();
     delete priv;
 }
 
 void PrismExternalUpdater::checkForUpdates()
 {
-    checkForUpdates(true);
-}
-
-void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
-{
     QProgressDialog progress(tr("Checking for updates..."), "", 0, 0, priv->parent);
     progress.setMinimumDuration(0); // Appear immediately without waiting
     progress.setCancelButton(nullptr);
     progress.adjustSize();
-    if (triggeredByUser) {
-        progress.show();
-    }
+    progress.show();
     QCoreApplication::processEvents();
 
     QProcess proc;
@@ -132,10 +101,6 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
         msgBox.setMinimumWidth(460);
         msgBox.adjustSize();
         msgBox.exec();
-        priv->lastCheck = QDateTime::currentDateTime();
-        priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
-        priv->settings->sync();
-        resetAutoCheckTimer();
         return;
     }
     QCoreApplication::processEvents();
@@ -153,10 +118,6 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
         msgBox.setMinimumWidth(460);
         msgBox.adjustSize();
         msgBox.exec();
-        priv->lastCheck = QDateTime::currentDateTime();
-        priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
-        priv->settings->sync();
-        resetAutoCheckTimer();
         return;
     }
 
@@ -171,7 +132,7 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
     switch (exitCode) {
         case 0:
             // no update available
-            if (triggeredByUser) {
+            {
                 qDebug() << "No update available";
                 auto msgBox = QMessageBox(QMessageBox::Information, tr("No Update Available"), tr("You are running the latest version."),
                                           QMessageBox::Ok, priv->parent);
@@ -204,7 +165,7 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
                 qDebug() << "Update available:" << versionName << versionTag << releaseTimestamp;
                 qDebug() << "Update release notes:" << releaseNotes;
 
-                offerUpdate(versionName, versionTag, releaseNotes, triggeredByUser);
+                offerUpdate(versionName, versionTag, releaseNotes);
             }
             break;
         default:
@@ -221,41 +182,11 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
                 msgBox.exec();
             }
     }
-    priv->lastCheck = QDateTime::currentDateTime();
-    priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
-    priv->settings->sync();
-    resetAutoCheckTimer();
-}
-
-bool PrismExternalUpdater::getAutomaticallyChecksForUpdates()
-{
-    return priv->autoCheck;
-}
-
-double PrismExternalUpdater::getUpdateCheckInterval()
-{
-    return priv->updateInterval;
 }
 
 bool PrismExternalUpdater::getBetaAllowed()
 {
     return priv->allowBeta;
-}
-
-void PrismExternalUpdater::setAutomaticallyChecksForUpdates(bool check)
-{
-    priv->autoCheck = check;
-    priv->settings->setValue("auto_check", check);
-    priv->settings->sync();
-    resetAutoCheckTimer();
-}
-
-void PrismExternalUpdater::setUpdateCheckInterval(double seconds)
-{
-    priv->updateInterval = seconds;
-    priv->settings->setValue("update_interval", seconds);
-    priv->settings->sync();
-    resetAutoCheckTimer();
 }
 
 void PrismExternalUpdater::setBetaAllowed(bool allowed)
@@ -265,82 +196,12 @@ void PrismExternalUpdater::setBetaAllowed(bool allowed)
     priv->settings->sync();
 }
 
-void PrismExternalUpdater::resetAutoCheckTimer() const
+void PrismExternalUpdater::offerUpdate(const QString& versionName, const QString& versionTag, const QString& releaseNotes) const
 {
-    if (priv->autoCheck && priv->updateInterval > 0) {
-        auto now = QDateTime::currentDateTime();
-
-        qint64 timeoutMs = 0;
-
-        if (priv->lastCheck.isValid()) {
-            const qint64 diff = priv->lastCheck.secsTo(now);
-            const qint64 secsLeft = std::max<qint64>(priv->updateInterval - diff, 0);
-            timeoutMs = secsLeft * 1000;
-        }
-
-        timeoutMs = std::min(timeoutMs, static_cast<qint64>(INT_MAX));
-
-        qDebug() << "Auto update timer starting," << timeoutMs / 1000 << "seconds left";
-        priv->updateTimer.start(static_cast<int>(timeoutMs));
-    } else {
-        if (priv->updateTimer.isActive()) {
-            priv->updateTimer.stop();
-        }
+    UpdateAvailableDialog dialog(BuildConfig.printableVersionString(), versionName, releaseNotes);
+    if (dialog.exec() == UpdateAvailableDialog::Install) {
+        performUpdate(versionTag);
     }
-}
-
-void PrismExternalUpdater::connectTimer()
-{
-    connect(&priv->updateTimer, &QTimer::timeout, this, &PrismExternalUpdater::autoCheckTimerFired);
-}
-
-void PrismExternalUpdater::disconnectTimer()
-{
-    disconnect(&priv->updateTimer, &QTimer::timeout, this, &PrismExternalUpdater::autoCheckTimerFired);
-}
-
-void PrismExternalUpdater::autoCheckTimerFired() const
-{
-    qDebug() << "Auto update Timer fired";
-    checkForUpdates(false);
-}
-
-void PrismExternalUpdater::offerUpdate(const QString& versionName,
-                                       const QString& versionTag,
-                                       const QString& releaseNotes,
-                                       const bool triggeredByUser) const
-{
-    priv->settings->beginGroup("skip");
-    auto shouldSkip = !triggeredByUser && priv->settings->value(versionTag, false).toBool();
-    priv->settings->endGroup();
-
-    if (shouldSkip) {
-        if (triggeredByUser) {
-            auto msgBox = QMessageBox(QMessageBox::Information, tr("No Update Available"), tr("There are no new updates available."),
-                                      QMessageBox::Ok, priv->parent);
-            msgBox.setMinimumWidth(460);
-            msgBox.adjustSize();
-            msgBox.exec();
-        }
-        return;
-    }
-
-    UpdateAvailableDialog dlg(BuildConfig.printableVersionString(), versionName, releaseNotes);
-
-    auto result = dlg.exec();
-    qDebug() << "offer dlg result" << result;
-
-    priv->settings->beginGroup("skip");
-    if (result == UpdateAvailableDialog::Skip) {
-        priv->settings->setValue(versionTag, true);
-    } else {
-        if (result == UpdateAvailableDialog::Install) {
-            performUpdate(versionTag);
-        }
-        priv->settings->remove(versionTag);
-    }
-    priv->settings->endGroup();
-    priv->settings->sync();
 }
 
 void PrismExternalUpdater::performUpdate(const QString& versionTag) const

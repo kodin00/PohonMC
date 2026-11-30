@@ -238,10 +238,10 @@
     <iconset theme="news"/>
    </property>
    <property name="text">
-    <string>More News...</string>
+    <string>Launcher News...</string>
    </property>
    <property name="toolTip">
-    <string>Open the development blog to read more news about %1.</string>
+    <string>Fetch the latest launcher news.</string>
    </property>
   </action>
   <action name="actionCAT">
