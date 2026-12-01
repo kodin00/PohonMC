@@ -67,7 +67,7 @@ import java.nio.charset.StandardCharsets;
 
 public final class EntryPoint {
     public static void main(String[] args) {
-        ExitCode code = listen();
+        ExitCode code = listen(args);
 
         if (code != ExitCode.NORMAL) {
             Log.fatal("Exiting with " + code);
@@ -76,7 +76,7 @@ public final class EntryPoint {
         }
     }
 
-    private static ExitCode listen() {
+    private static ExitCode listen(String[] args) {
         Parameters params = new Parameters();
         PreLaunchAction action = PreLaunchAction.PROCEED;
 
@@ -126,6 +126,7 @@ public final class EntryPoint {
                     throw new IllegalArgumentException("Invalid launcher type: " + launcherType);
             }
 
+            prepareWindowPlacement(args);
             launcher.launch();
 
             return ExitCode.NORMAL;
@@ -139,6 +140,21 @@ public final class EntryPoint {
             return ExitCode.ERROR;
         }
     }
+
+    private static void prepareWindowPlacement(String[] args) {
+        if ((args.length != 3 && args.length != 4) || !args[0].equals("--window-placement"))
+            return;
+
+        try {
+            long displayId = Long.parseLong(args[2]);
+            System.load(args[1]);
+            setWindowPlacementDisplay(displayId, args.length == 4 ? args[3] : null);
+        } catch (RuntimeException | LinkageError e) {
+            Log.debug("Could not enable window placement: " + e.getMessage());
+        }
+    }
+
+    private static native void setWindowPlacementDisplay(long displayId, String aerospace);
 
     private static PreLaunchAction parseLine(String input, Parameters params) throws ParseException {
         switch (input) {

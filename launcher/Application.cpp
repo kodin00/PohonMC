@@ -83,6 +83,10 @@
 
 #include "ApplicationMessage.h"
 
+#ifdef Q_OS_MACOS
+#include "minecraft/launch/MacWindowPlacement.h"
+#endif
+
 #include <iostream>
 #include <mutex>
 
@@ -1546,6 +1550,9 @@ bool Application::launch(BaseInstance* instance,
     if (m_updateRunning) {
         qDebug() << "Cannot launch instances while an update is running. Please try again when updates are completed.";
     } else if (instance->canLaunch()) {
+#ifdef Q_OS_MACOS
+        const auto displayId = macDisplayIdForWindow(m_mainWindow ? m_mainWindow->windowHandle() : nullptr);
+#endif
         QMutexLocker locker(&m_instanceExtrasMutex);
         auto& extras = m_instanceExtras[instance->id()];
         auto window = extras.window;
@@ -1558,6 +1565,9 @@ bool Application::launch(BaseInstance* instance,
         controller.reset(new LaunchController());
         controller->setInstance(instance);
         controller->setLaunchMode(mode);
+#ifdef Q_OS_MACOS
+        controller->setMacWindowDisplayId(displayId);
+#endif
         controller->setProfiler(profilers().value(instance->settings()->get("Profiler").toString(), nullptr).get());
         controller->setTargetToJoin(targetToJoin);
         controller->setAccountToUse(accountToUse);

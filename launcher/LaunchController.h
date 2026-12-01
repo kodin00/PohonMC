@@ -60,6 +60,8 @@ class LaunchController : public Task {
 
     void setOfflineName(const QString& offlineName) { m_offlineName = offlineName; }
 
+    void setMacWindowDisplayId(quint32 displayId) { m_macWindowDisplayId = displayId; }
+
     void setProfiler(BaseProfilerFactory* profiler) { m_profiler = profiler; }
 
     void setParentWidget(QWidget* widget) { m_parentWidget = widget; }
@@ -99,5 +101,6 @@ class LaunchController : public Task {
     MinecraftAccountPtr m_accountToUse = nullptr;
     AuthSessionPtr m_session = nullptr;
     LaunchTask* m_launcher = nullptr;
+    quint32 m_macWindowDisplayId = 0;
     MinecraftTarget::Ptr m_targetToJoin = nullptr;
 };
