@@ -67,6 +67,9 @@ class LaunchTask : public Task {
 
     qint64 pid() { return m_pid; }
 
+    void setMacWindowDisplayId(quint32 displayId) { m_macWindowDisplayId = displayId; }
+    quint32 macWindowDisplayId() const { return m_macWindowDisplayId; }
+
     /**
      * @brief prepare the process for launch (for multi-stage launch)
      */
@@ -115,7 +118,7 @@ class LaunchTask : public Task {
     void finalizeSteps(bool successful, const QString& error);
 
    protected:
-    bool parseXmlLogs(QString const& line, MessageLevel level);
+    bool parseXmlLogs(const QString& line, MessageLevel level);
 
    protected: /* data */
     MinecraftInstance* m_instance;
@@ -125,6 +128,7 @@ class LaunchTask : public Task {
     int currentStep = -1;
     State state = NotStarted;
     qint64 m_pid = -1;
+    quint32 m_macWindowDisplayId = 0;
     LogParser m_stdoutParser;
     LogParser m_stderrParser;
 };

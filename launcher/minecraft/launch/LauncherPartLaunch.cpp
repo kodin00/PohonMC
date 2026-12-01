@@ -35,6 +35,7 @@
 
 #include "LauncherPartLaunch.h"
 
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QStandardPaths>
 
@@ -127,6 +128,23 @@ void LauncherPartLaunch::executeTask()
     args << classPath.join(':');
 #endif
     args << "org.prismlauncher.EntryPoint";
+
+#ifdef Q_OS_MACOS
+    if (const auto displayId = m_parent->macWindowDisplayId(); displayId != 0 && instance->getLauncher() == "standard") {
+        const auto helperPath = FS::PathCombine(APPLICATION->applicationDirPath(), "..", "Frameworks", "libpohonmc-window-placement.dylib");
+        if (QFileInfo(helperPath).isFile()) {
+            args << "--window-placement" << helperPath << QString::number(displayId);
+
+            auto aerospace = QStandardPaths::findExecutable("aerospace");
+            if (aerospace.isEmpty()) {
+                aerospace = QStandardPaths::findExecutable("aerospace", { "/opt/homebrew/bin", "/usr/local/bin" });
+            }
+            if (!aerospace.isEmpty()) {
+                args << aerospace;
+            }
+        }
+    }
+#endif
 
     qDebug() << args.join(' ');
 

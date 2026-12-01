@@ -42,3 +42,18 @@ add_jar(NewLaunch ${SRC})
 add_jar(NewLaunchLegacy ${LEGACY_SRC} INCLUDE_JARS NewLaunch)
 install_jar(NewLaunch "${JARS_DEST_DIR}")
 install_jar(NewLaunchLegacy "${JARS_DEST_DIR}")
+
+if(APPLE)
+    find_package(JNI REQUIRED COMPONENTS JVM)
+    add_library(MinecraftWindowPlacement MODULE MacWindowPlacement.mm)
+    target_compile_options(MinecraftWindowPlacement PRIVATE -fobjc-arc)
+    target_link_libraries(MinecraftWindowPlacement PRIVATE JNI::JNI "-framework AppKit")
+    set_target_properties(MinecraftWindowPlacement PROPERTIES
+        AUTOMOC OFF
+        AUTOUIC OFF
+        OUTPUT_NAME "pohonmc-window-placement"
+        SUFFIX ".dylib"
+        LIBRARY_OUTPUT_DIRECTORY "$<TARGET_BUNDLE_CONTENT_DIR:${Launcher_Name}>/Frameworks"
+    )
+    install(TARGETS MinecraftWindowPlacement LIBRARY DESTINATION "${FRAMEWORK_DEST_DIR}" COMPONENT Runtime)
+endif()

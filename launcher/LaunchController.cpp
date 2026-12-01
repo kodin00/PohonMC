@@ -396,6 +396,8 @@ void LaunchController::launchInstance()
         return;
     }
 
+    m_launcher->setMacWindowDisplayId(m_macWindowDisplayId);
+
     const auto* console = qobject_cast<InstanceWindow*>(m_parentWidget);
     const auto showConsole = m_instance->settings()->get("ShowConsole").toBool();
     if (!console && showConsole) {

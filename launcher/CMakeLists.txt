@@ -1200,6 +1200,7 @@ if (APPLE)
     set(LAUNCHER_SOURCES
         ${LAUNCHER_SOURCES}
         ui/themes/ThemeManager.mm
+        minecraft/launch/MacWindowPlacement.mm
     )
 endif()
 
@@ -1361,6 +1362,7 @@ target_link_libraries(${Launcher_Name} Launcher_logic)
 
 if(APPLE)
     set_target_properties(${Launcher_Name} PROPERTIES OUTPUT_NAME "${Launcher_MacBundleName}")
+    add_dependencies(${Launcher_Name} MinecraftWindowPlacement)
 elseif(DEFINED Launcher_APP_BINARY_NAME)
     set_target_properties(${Launcher_Name} PROPERTIES OUTPUT_NAME "${Launcher_APP_BINARY_NAME}")
 endif()
