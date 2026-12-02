@@ -44,6 +44,7 @@
 #include "minecraft/auth/AccountList.h"
 
 #include "net/NetUtils.h"
+#include "relay/RelayManager.h"
 #include "ui/InstanceWindow.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/MSALoginDialog.h"
@@ -407,6 +408,8 @@ void LaunchController::launchInstance()
     connect(m_launcher, &LaunchTask::succeeded, this, &LaunchController::onSucceeded);
     connect(m_launcher, &LaunchTask::failed, this, &LaunchController::onFailed);
     connect(m_launcher, &LaunchTask::requestProgress, this, &LaunchController::onProgressRequested);
+    if (auto* relayManager = APPLICATION->relayManager())
+        relayManager->watch(m_instance, m_launcher);
 
     // Prepend Online and Auth Status
     QString online_mode;
