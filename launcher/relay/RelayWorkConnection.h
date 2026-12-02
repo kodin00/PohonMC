@@ -19,6 +19,7 @@
 #pragma once
 
 #include <QAbstractSocket>
+#include <QByteArray>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -68,6 +69,9 @@ class RelayWorkConnection : public QObject {
     QTimer m_timeoutTimer;
     bool m_relayConnected = false;
     bool m_localConnected = false;
+    //! Set when the relay closed before the local socket connected; `m_pendingToLocal` holds its last bytes.
+    bool m_relayClosedEarly = false;
+    QByteArray m_pendingToLocal;
     bool m_closing = false;
     bool m_finished = false;
 };

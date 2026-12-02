@@ -138,6 +138,18 @@ void RelayWorkConnection::onLocalConnected()
     m_timeoutTimer.stop();
     m_localSocket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
 
+    if (m_relayClosedEarly) {
+        // The relay is already gone: deliver what it sent, then close.
+        if (!m_pendingToLocal.isEmpty())
+            m_localSocket->write(m_pendingToLocal);
+        m_pendingToLocal.clear();
+        m_closing = true;
+        m_timeoutTimer.start(CLOSE_TIMEOUT_MS);
+        m_localSocket->disconnectFromHost();
+        finishIfClosed();
+        return;
+    }
+
     pump(m_relaySocket, m_localSocket);
     pump(m_localSocket, m_relaySocket);
 }
@@ -163,8 +175,14 @@ void RelayWorkConnection::onSocketDisconnected(QTcpSocket* socket)
     if (m_finished)
         return;
 
-    // One side closed before both were connected: nothing to flush.
     if (!isPiping()) {
+        // The relay may close right after sending its last bytes, before the integrated server
+        // accepted. Keep those bytes and deliver them once the local socket connects.
+        if (socket == m_relaySocket && m_relayConnected && !m_localConnected) {
+            m_pendingToLocal = socket->readAll();
+            m_relayClosedEarly = true;
+            return;
+        }
         close();
         return;
     }
