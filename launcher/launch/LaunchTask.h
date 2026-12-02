@@ -107,6 +107,11 @@ class LaunchTask : public Task {
 
     void requestLogging();
 
+    /**
+     * @brief emitted for every game or launcher log line right before it is appended to the log model, after censoring
+     */
+    void logLineAdded(const QString& line, MessageLevel level);
+
    public slots:
     void onLogLines(const QStringList& lines, MessageLevel defaultLevel = MessageLevel::Launcher);
     void onLogLine(QString line, MessageLevel defaultLevel = MessageLevel::Launcher);

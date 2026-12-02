@@ -151,6 +151,21 @@ set(NET_SOURCES
     net/flame/FetchFlameAPIKey.h
 )
 
+# PohonRelay tunnel client for worlds opened to LAN
+set(RELAY_SOURCES
+    relay/RelayFrameCodec.cpp
+    relay/RelayFrameCodec.h
+    relay/RelayLogMatcher.h
+    relay/RelayManager.cpp
+    relay/RelayManager.h
+    relay/RelaySession.cpp
+    relay/RelaySession.h
+    relay/RelayTunnel.cpp
+    relay/RelayTunnel.h
+    relay/RelayWorkConnection.cpp
+    relay/RelayWorkConnection.h
+)
+
 # Game launch logic
 set(LAUNCH_SOURCES
     launch/steps/CheckJava.cpp
@@ -779,6 +794,7 @@ endif()
 set(LOGIC_SOURCES
     ${CORE_SOURCES}
     ${NET_SOURCES}
+    ${RELAY_SOURCES}
     ${LAUNCH_SOURCES}
     ${UPDATE_SOURCES}
     ${NEWS_SOURCES}
@@ -971,6 +987,8 @@ SET(LAUNCHER_SOURCES
     ui/pages/global/AppearancePage.h
     ui/pages/global/ProxyPage.cpp
     ui/pages/global/ProxyPage.h
+    ui/pages/global/PohonRelayPage.cpp
+    ui/pages/global/PohonRelayPage.h
     ui/pages/global/APIPage.cpp
     ui/pages/global/APIPage.h
 
@@ -1080,6 +1098,8 @@ SET(LAUNCHER_SOURCES
     ui/dialogs/ExportPackDialog.h
     ui/dialogs/SharePackDialog.cpp
     ui/dialogs/SharePackDialog.h
+    ui/dialogs/PohonRelayDialog.cpp
+    ui/dialogs/PohonRelayDialog.h
     ui/dialogs/ExportToModListDialog.cpp
     ui/dialogs/ExportToModListDialog.h
     ui/dialogs/IconPickerDialog.cpp

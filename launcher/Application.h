@@ -72,6 +72,7 @@ class BaseDetachedToolFactory;
 class TranslationsModel;
 class ITheme;
 class MCEditTool;
+class RelayManager;
 class ThemeManager;
 class IconTheme;
 class BaseInstance;
@@ -138,6 +139,8 @@ class Application : public QApplication {
     IconList* icons() const { return m_icons.get(); }
 
     MCEditTool* mcedit() const { return m_mcedit.get(); }
+
+    RelayManager* relayManager() const { return m_relayManager.get(); }
 
     AccountList* accounts() const { return m_accounts.get(); }
 
@@ -268,6 +271,7 @@ class Application : public QApplication {
     std::unique_ptr<TranslationsModel> m_translations;
     std::unique_ptr<GenericPageProvider> m_globalSettingsProvider;
     std::unique_ptr<MCEditTool> m_mcedit;
+    std::unique_ptr<RelayManager> m_relayManager;
     QSet<QString> m_features;
     std::unique_ptr<ThemeManager> m_themeManager;
 
