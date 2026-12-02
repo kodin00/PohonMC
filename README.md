@@ -37,6 +37,22 @@ Binary pada build ini menyertakan informasi debug, sehingga ukuran berkasnya leb
 
 PohonMC mengunduh berkas Modrinth dan CurseForge yang didukung secara otomatis. Berkas yang tidak punya sumber unduhan yang didukung tetap tercantum di share code dan tampil sebagai **Missing** di launcher penerima. Kirim berkas itu secara terpisah supaya pemain lain bisa menaruhnya di folder Mods milik instance tersebut.
 
+## PohonRelay
+
+PohonRelay membagikan dunia yang kamu buka lewat **Open to LAN** ke internet melalui server relay milikmu sendiri. Tidak perlu mod dan tidak perlu port forwarding, dan pemain cukup memakai Minecraft vanilla.
+
+1. Buka **Settings → PohonRelay**, lalu isi **Relay host**, **Control port** (bawaan 25575), dan token jika relay-mu memintanya.
+2. Jalankan instance, buka dunia, lalu pilih **Open to LAN**. Launcher menyambung ke relay dan menampilkan alamat publik di sebuah jendela, yang bisa disalin dan dikirim ke pemain lain.
+3. Tunnel ditutup saat dunia ditutup, game berhenti, atau kamu menekan **Stop**.
+
+Server relay ada di [kodin00/PohonRelay](https://github.com/kodin00/PohonRelay).
+
+Batasan:
+
+- Alamat hanya tampil di launcher, bukan di chat game.
+- Semua pemain terlihat sebagai 127.0.0.1 oleh game, jadi IP ban tidak berfungsi.
+- Koneksi kontrol ke relay tidak terenkripsi, jadi token terkirim sebagai teks biasa.
+
 ## Build dari Kode Sumber
 
 Pasang dulu dependensi yang tercantum di [petunjuk build](https://prismlauncher.org/wiki/development/build-instructions) Prism Launcher, lalu gunakan Makefile di root repositori:
