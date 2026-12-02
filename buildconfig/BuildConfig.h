@@ -168,6 +168,11 @@ class Config {
      */
     QString META_URL;
 
+    /**
+     * Default PohonRelay server host, empty if none
+     */
+    QString POHON_RELAY_HOST;
+
     QString GLFW_LIBRARY_NAME;
     QString OPENAL_LIBRARY_NAME;
 

@@ -203,6 +203,9 @@ set(Launcher_BUILD_ARTIFACT "" CACHE STRING "Artifact name to help the updater i
 # The metadata server
 set(Launcher_META_URL "https://meta.pineconemc.ru/v1/" CACHE STRING "URL to fetch Launcher's meta files from.")
 
+# PohonRelay server
+set(Launcher_POHON_RELAY_HOST "" CACHE STRING "Default PohonRelay server host for sharing LAN worlds. Empty means users must configure one in the settings.")
+
 # Imgur API Client ID
 set(Launcher_IMGUR_CLIENT_ID "5b97b0713fba4a3" CACHE STRING "Client ID you can get from Imgur when you register an application")
 
