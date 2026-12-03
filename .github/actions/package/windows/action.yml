@@ -134,21 +134,48 @@ runs:
       env:
         BUILD_DIR: build
         INSTALL_DIR: install
-
-        NSCURL_VERSION: "v24.9.26.122"
-        NSCURL_SHA256: "AEE6C4BE3CB6455858E9C1EE4B3AFE0DB9960FA03FE99CCDEDC28390D57CCBB0"
       run: |
-        New-Item -Name NSISPlugins -ItemType Directory
-        Invoke-Webrequest https://github.com/negrutiu/nsis-nscurl/releases/download/"${{ env.NSCURL_VERSION }}"/NScurl.zip -OutFile NSISPlugins\NScurl.zip
-        $nscurl_hash = Get-FileHash NSISPlugins\NScurl.zip -Algorithm Sha256 | Select-Object -ExpandProperty Hash
-        if ( $nscurl_hash -ne "${{ env.nscurl_sha256 }}") {
-          echo "::error:: NSCurl.zip sha256 mismatch"
-          exit 1
-        }
-        Expand-Archive -Path NSISPlugins\NScurl.zip -DestinationPath NSISPlugins\NScurl
-
         cd ${{ env.INSTALL_DIR }}
         makensis -NOCD "${{ github.workspace }}/${{ env.BUILD_DIR }}/program_info/win_install.nsi"
+
+    - name: Test installed MSVC launcher
+      if: ${{ inputs.msystem == '' && inputs.build-type != 'Debug' }}
+      shell: pwsh
+      run: |
+        $install = Join-Path $env:RUNNER_TEMP 'PohonMC install'
+        $setup = Start-Process .\PohonMC-Setup.exe -ArgumentList "/S /NoShortcuts /D=$install" -Wait -PassThru
+        if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)" }
+
+        # A build runner already has Visual Studio. Check the installed imports
+        # so its debug CRT and system-wide redistributable cannot mask omissions.
+        $binaries = Get-ChildItem $install -Recurse -Include *.exe,*.dll -File
+        foreach ($binary in $binaries) {
+          $imports = dumpbin /nologo /dependents $binary.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $($binary.Name)" }
+          foreach ($dll in $imports.Trim()) {
+            if ($dll -match '^(?:(?:msvcp|vcruntime|concrt)\d+(?:_\w+)?d|ucrtbased)\.dll$') {
+              throw "$($binary.Name) requires debug runtime $dll"
+            }
+            if ($dll -match '^(?:msvcp|vcruntime|concrt)\d+(?:_\w+)?\.dll$' -and !(Test-Path "$install\$dll")) {
+              throw "$($binary.Name) requires missing runtime $dll"
+            }
+          }
+        }
+
+        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+        Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+        $data = Join-Path $env:RUNNER_TEMP 'PohonMC data'
+        $app = Start-Process "$install\pohonmc.exe" -ArgumentList "--alive --dir `"$data`"" -WorkingDirectory $env:RUNNER_TEMP -PassThru
+        try {
+          $deadline = [DateTime]::UtcNow.AddSeconds(30)
+          while (!(Test-Path "$data\live.check")) {
+            if ($app.HasExited) { throw "Installed launcher exited with $($app.ExitCode)" }
+            if ([DateTime]::UtcNow -ge $deadline) { throw "Installed launcher did not signal startup" }
+            Start-Sleep -Milliseconds 250
+          }
+        } finally {
+          if (!$app.HasExited) { $app.Kill() }
+        }
 
     - name: Sign installer
       if: ${{ env.CI_HAS_ACCESS_TO_AZURE != '' && inputs.azure-client-id != '' && inputs.azure-signing-account != '' && inputs.azure-certificate-profile != '' }}

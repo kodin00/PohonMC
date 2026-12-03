@@ -486,6 +486,13 @@ elseif(WIN32)
     set(PLUGIN_DEST_DIR ".")
     set(RESOURCES_DEST_DIR ".")
     set(JARS_DEST_DIR "jars")
+
+    if(MSVC)
+        # Ship the target architecture's redistributable CRT next to the launcher.
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${BINARY_DEST_DIR}")
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT bundle)
+        include(InstallRequiredSystemLibraries)
+    endif()
 else()
     message(FATAL_ERROR "Platform not supported")
 endif()
