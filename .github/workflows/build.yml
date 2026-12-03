@@ -35,18 +35,16 @@ on:
   workflow_call:
     inputs:
       build-type:
-        description: Type of build (Debug or Release)
+        description: Build configuration (default Release for MSVC, Debug elsewhere)
         type: string
-        default: Debug
       environment:
         description: Deployment environment to run under
         type: string
   workflow_dispatch:
     inputs:
       build-type:
-        description: Type of build (Debug or Release)
+        description: Build configuration (default Release for MSVC, Debug elsewhere)
         type: string
-        default: Debug
 
 permissions: {}
 
@@ -116,7 +114,7 @@ jobs:
     env:
       ARTIFACT_NAME: ${{ matrix.artifact-name }}-Qt6
       BUILD_PLATFORM: official
-      BUILD_TYPE: ${{ inputs.build-type || 'Debug' }}
+      BUILD_TYPE: ${{ inputs.build-type || (matrix.cmake-preset == 'windows_msvc' && 'Release') || 'Debug' }}
       CMAKE_PRESET: ${{ matrix.cmake-preset }}
 
       MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macosx-deployment-target }}

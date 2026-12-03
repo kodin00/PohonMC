@@ -4,9 +4,9 @@ const api = `https://api.github.com/repos/${repository}`;
 const downloadGroups = [
   { title: 'Windows', builds: [
     { label: 'Windows x64', format: 'Installer', platform: '64-bit Intel / AMD',
-      release: /^PohonMC-Windows-MSVC-Setup-.+\.exe$/i, development: /^PohonMC-Windows-MSVC-Setup-[\da-f]+-Debug$/i },
+      release: /^PohonMC-Windows-MSVC-Setup-.+\.exe$/i, development: /^PohonMC-Windows-MSVC-Setup-[\da-f]+-Release$/i },
     { label: 'Windows ARM64', format: 'Installer', platform: 'ARM processors',
-      release: /^PohonMC-Windows-MSVC-arm64-Setup-.+\.exe$/i, development: /^PohonMC-Windows-MSVC-arm64-Setup-[\da-f]+-Debug$/i }
+      release: /^PohonMC-Windows-MSVC-arm64-Setup-.+\.exe$/i, development: /^PohonMC-Windows-MSVC-arm64-Setup-[\da-f]+-Release$/i }
   ] },
   { title: 'macOS', builds: [
     { label: 'macOS universal', format: 'Disk image', platform: 'Apple silicon & Intel',
