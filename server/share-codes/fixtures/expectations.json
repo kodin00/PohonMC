@@ -1,0 +1,54 @@
+{
+  "v2-full": {
+    "valid": true,
+    "launcher": {
+      "server-marked.jar": "install",
+      "both-sides.jar": "install",
+      "server-only.jar": "skip_server_only",
+      "client-only.jar": "install",
+      "unknown-side.jar": "install",
+      "from-curseforge.jar": "install",
+      "private-mod.jar": "upload_yourself"
+    },
+    "miho": {
+      "server-marked.jar": "install",
+      "both-sides.jar": "install",
+      "server-only.jar": "install",
+      "client-only.jar": "client_only",
+      "unknown-side.jar": "lookup",
+      "from-curseforge.jar": "upload_yourself",
+      "private-mod.jar": "upload_yourself"
+    }
+  },
+  "v1-basic": {
+    "valid": true,
+    "miho": {
+      "old.jar": "install"
+    }
+  },
+  "v2-quilt": {
+    "valid": true,
+    "miho_refuse": "unsupported_loader"
+  },
+  "invalid-both-unsupported": {
+    "valid": false
+  },
+  "invalid-host": {
+    "valid": false
+  },
+  "invalid-path": {
+    "valid": false
+  },
+  "invalid-manual-with-hash": {
+    "valid": false
+  },
+  "invalid-address-ip": {
+    "valid": false
+  },
+  "invalid-two-loaders": {
+    "valid": false
+  },
+  "invalid-v1-server-only": {
+    "valid": false
+  }
+}

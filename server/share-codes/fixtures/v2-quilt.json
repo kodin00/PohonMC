@@ -1,0 +1,25 @@
+{
+  "formatVersion": 2,
+  "game": "minecraft",
+  "name": "Quilt Pack",
+  "dependencies": {
+    "minecraft": "1.21.1",
+    "quilt-loader": "0.27.1"
+  },
+  "files": [
+    {
+      "path": "mods/old.jar",
+      "hashes": {
+        "sha512": "19f142b018f307bfdf1c7009d15a29417c96d8678d2982eebce4961b2e67eeb118a8ebb1d75b70087c3e65bc793450e3fe4a10002befa2d038e5aed4796937f2"
+      },
+      "downloads": [
+        "https://cdn.modrinth.com/data/AAAA0000/versions/BBBB0000/old.jar"
+      ],
+      "env": {
+        "client": "required",
+        "server": "required"
+      },
+      "pohonServerRequirement": "unknown"
+    }
+  ]
+}

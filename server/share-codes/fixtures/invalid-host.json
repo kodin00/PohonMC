@@ -1,0 +1,24 @@
+{
+  "formatVersion": 2,
+  "game": "minecraft",
+  "name": "Example Server",
+  "dependencies": {
+    "minecraft": "1.21.1",
+    "fabric-loader": "0.16.10"
+  },
+  "pohonServer": {
+    "name": "Example Server",
+    "address": "example.example.id"
+  },
+  "files": [
+    {
+      "path": "mods/x.jar",
+      "hashes": {
+        "sha512": "a4abd4448c49562d828115d13a1fccea927f52b4d5459297f8b43e42da89238bc13626e43dcb38ddb082488927ec904fb42057443983e88585179d50551afe62"
+      },
+      "downloads": [
+        "https://example.com/x.jar"
+      ]
+    }
+  ]
+}
