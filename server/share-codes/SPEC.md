@@ -20,9 +20,10 @@ Base: `https://pohonmc.labcoding.dev/api/v1/share-codes`. All bodies JSON (`appl
 | `POST /api/v1/share-codes?kind=server` with a manifest | `Authorization: Bearer <service token>` | `201 { code, expiresAt: null, writeSecret }`. Server code. `writeSecret` is shown once; the Worker keeps only its SHA-256. |
 | `GET /api/v1/share-codes/{code}` | none | `200` manifest exactly as stored, or `404` (unknown, expired, deleted). |
 | `PUT /api/v1/share-codes/{code}` with a manifest | service token **and** `X-Share-Write-Secret: <writeSecret>` | `200 { code, expiresAt: null }`. Replaces the manifest. `404` for unknown codes and for snapshot codes; `403` for a wrong secret. |
-| `DELETE /api/v1/share-codes/{code}` | service token **and** write secret | `204`. Idempotent: `204` also when already gone. |
+| `DELETE /api/v1/share-codes/{code}` | service token **and** write secret | `204`. Idempotent: `204` also for an unknown or already deleted code. `404` for a snapshot code (it cannot be deleted). |
 
 - Service token: Worker secret `SHARE_SERVICE_TOKEN`, compared in constant time. A missing or wrong token on a route that needs it is `401`. Requests with a valid token skip the per-IP rate limit; all others keep it (30 per 60 s per IP and method).
+- A missing `X-Share-Write-Secret` counts as a wrong secret (`403`), after the unknown and snapshot checks above. An unknown `?kind=` value is `400`.
 - `writeSecret`: 32 random bytes, base64url without padding. Compared by SHA-256 in constant time.
 - The Worker validates every manifest it stores (POST and PUT) with the rules in section 3 and answers `422` if it fails. It accepts format versions 1 and 2.
 - Manifests are public to anyone with the code. They must never hold personal data.
@@ -58,8 +59,9 @@ Top level:
 - `formatVersion`: `1` or `2`. Writers make `2`.
 - `game`: `"minecraft"`.
 - `name`: text, 1 to 256 characters, no control characters.
+- Hashes are lower case hex.
 - `dependencies`: `minecraft` plus at most one loader: `fabric-loader`, `quilt-loader`, `forge`, `neoforge`. Version `^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`, no `..`.
-- `pohonServer` (v2, optional): `{ name, address }`. `name` text 1 to 64 characters. `address` is a host name with an optional port: `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+(:[0-9]{1,5})?$`, lower case, at most 253 characters, port 1 to 65535. Never an IP address of a player. Launchers add it to the new instance's server list.
+- `pohonServer` (v2, optional): `{ name, address }`. `name` text 1 to 64 characters. `address` is a host name with an optional port: `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+(:[0-9]{1,5})?$`, lower case, at most 253 characters, port 1 to 65535. The last label must not be all digits, so IPv4 addresses are refused. Never an IP address of a player. Validated whenever present, also in a version 1 manifest. Launchers add it to the new instance's server list.
 - `files`: at most 5000.
 
 Each file:
