@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <QDateTime>
 #include <QDialog>
 #include <QDir>
 #include <QHash>
@@ -10,6 +11,8 @@
 class MinecraftInstance;
 class QCheckBox;
 class QLabel;
+class QLineEdit;
+class QPushButton;
 class QTreeWidget;
 
 class SharePackDialog : public QDialog {
@@ -22,11 +25,18 @@ class SharePackDialog : public QDialog {
     SharePackDialog(const QJsonObject& manifest, const QDir& modsDir, const QHash<QString, QString>& providerDeclarations, QWidget* parent);
 
     void updateFilter();
-    void copyCode();
+    void shareCode();
+    void showCode();
 
     QJsonObject m_manifest;
     QDir m_modsDir;
     QTreeWidget* m_mods;
     QCheckBox* m_onlyRequired;
+    QLineEdit* m_code;
+    QPushButton* m_share;
     QLabel* m_status;
+    // The manifest the current code was made from, so an unchanged pack reuses its code.
+    QJsonObject m_sharedManifest;
+    QString m_sharedCode;
+    QDateTime m_expiresAt;
 };
