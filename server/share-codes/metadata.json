@@ -1,0 +1,14 @@
+{
+    "main_module": "worker.mjs",
+    "compatibility_date": "2026-11-30",
+    "bindings": [
+        { "type": "durable_object_namespace", "name": "SHARE_CODES", "class_name": "ShareCode" },
+        { "type": "ratelimit", "name": "SHARE_RATE_LIMIT", "namespace_id": "786130842", "simple": { "limit": 30, "period": 60 } }
+    ],
+    "migrations": { "new_tag": "v1", "new_sqlite_classes": ["ShareCode"] },
+    "observability": {
+        "enabled": true,
+        "logs": { "enabled": true, "invocation_logs": false },
+        "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+    }
+}

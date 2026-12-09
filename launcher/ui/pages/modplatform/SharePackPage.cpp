@@ -14,14 +14,17 @@
 #include <QVBoxLayout>
 #include <utility>
 
+#include "Application.h"
+#include "BuildConfig.h"
 #include "modplatform/share/SharePack.h"
 #include "ui/dialogs/NewInstanceDialog.h"
+#include "ui/dialogs/ProgressDialog.h"
 
 SharePackPage::SharePackPage(NewInstanceDialog* dialog) : m_dialog(dialog)
 {
     auto* layout = new QVBoxLayout(this);
     m_code = new QPlainTextEdit(this);
-    m_code->setPlaceholderText(tr("Paste a modpack share code"));
+    m_code->setPlaceholderText(tr("Paste a share code, like PM-XXXX-XXXX-XXXX"));
     m_code->setMaximumHeight(m_code->fontMetrics().lineSpacing() * 5);
     auto* codeLabel = new QLabel(tr("Modpack share &code"), this);
     codeLabel->setBuddy(m_code);
@@ -81,10 +84,29 @@ void SharePackPage::resetPreview()
 
 void SharePackPage::preview()
 {
-    QString error;
-    if (!SharePack::decode(m_code->toPlainText(), &m_manifest, &error)) {
-        m_summary->setText(error);
-        return;
+    const auto text = m_code->toPlainText();
+    if (SharePack::isLegacyCode(text)) {
+        QString error;
+        if (!SharePack::decode(text, &m_manifest, &error)) {
+            m_summary->setText(error);
+            return;
+        }
+    } else {
+        const auto code = SharePack::normalizeShortCode(text);
+        if (code.isEmpty()) {
+            m_summary->setText(tr("This is not a share code. Share codes look like PM-XXXX-XXXX-XXXX."));
+            return;
+        }
+        ShareCodeFetchTask task(code, APPLICATION->network(), BuildConfig.SHARE_CODES_BASE_URL);
+        ProgressDialog progress(this);
+        progress.setSkipButton(true, tr("Cancel"));
+        progress.execWithTask(&task);
+        if (!task.wasSuccessful()) {
+            if (!task.failReason().isEmpty())
+                m_summary->setText(task.failReason());
+            return;
+        }
+        m_manifest = task.manifest();
     }
 
     const auto dependencies = m_manifest.value("dependencies").toObject();
@@ -108,7 +130,8 @@ void SharePackPage::preview()
         const auto file = value.toObject();
         const auto path = file.value("path").toString();
         const auto fileName = QFileInfo(path).fileName();
-        const bool manualDownload = SharePack::requiresManualDownload(file);
+        const auto action = SharePack::launcherAction(file);
+        const bool manualDownload = action == SharePack::LauncherAction::UploadYourself;
         auto label = file.value("name").toString(fileName);
         if (manualDownload) {
             label = tr("%1 [missing]").arg(fileName);
@@ -119,6 +142,10 @@ void SharePackPage::preview()
                 label = tr("%1 (%2)").arg(label, version);
             if (path.endsWith(".disabled"))
                 label = tr("%1 [disabled]").arg(label);
+            if (action == SharePack::LauncherAction::SkipServerOnly)
+                label = tr("%1 [server only, not installed]").arg(label);
+            if (SharePack::isCurseForgeDownload(file))
+                label = tr("%1 [not installed on Pohon Craft server]").arg(label);
         }
 
         const auto requirement = file.value("pohonServerRequirement").toString();
@@ -134,8 +161,13 @@ void SharePackPage::preview()
         hasRequired |= required;
     }
     auto summary = versions.join(" · ");
+    if (const auto server = m_manifest.value("pohonServer").toObject(); !server.isEmpty())
+        summary += "\n" + tr("Server: %1 (%2). It is added to the instance’s Multiplayer server list.")
+                              .arg(server.value("name").toString(), server.value("address").toString());
     if (hasManualDownloads)
         summary += "\n" + tr("Ask your friend to share the files marked Missing, then add them to this instance’s Mods folder.");
+    summary +=
+        "\n" + tr("Sharing to a Pohon Craft server installs Modrinth mods only. CurseForge mods must be uploaded to the server by hand.");
     m_summary->setText(summary);
     m_onlyRequired->setEnabled(!files.isEmpty());
     m_installRequired->setEnabled(hasRequired);

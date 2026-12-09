@@ -9,17 +9,25 @@
 #include <QSet>
 #include <QUrl>
 #include <QtEndian>
+#include <cmath>
 
 #include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/ServersDat.h"
 #include "minecraft/mod/ModFolderModel.h"
 #include "modplatform/modrinth/ModrinthInstanceCreationTask.h"
 #include "modplatform/modrinth/ModrinthPackExportTask.h"
+#include "net/Download.h"
+#include "net/Upload.h"
 
 namespace {
 constexpr int MaxJson = 4 * 1024 * 1024;
 constexpr int MaxCode = 6 * 1024 * 1024;
 const QString Prefix = QStringLiteral("POHON1:");
+const QString ShortCodeAlphabet = QStringLiteral("0123456789ABCDEFGHJKMNPQRSTVWXYZ");
+const QSet<QString> CurseForgeHosts{ "edge.forgecdn.net", "mediafilez.forgecdn.net", "media.forgecdn.net" };
+const QStringList EnvValues{ "required", "optional", "unsupported" };
+
 bool fail(QString* error, const QString& message)
 {
     if (error)
@@ -46,6 +54,14 @@ bool validModPath(const QJsonValue& value)
            !filename.contains("..") && !reserved.match(filename).hasMatch() && FS::RemoveInvalidPathChars(path) == path;
 }
 
+QString downloadHost(const QJsonObject& file)
+{
+    const auto downloads = file.value("downloads").toArray();
+    if (downloads.size() != 1 || !downloads.first().isString())
+        return {};
+    return QUrl(downloads.first().toString(), QUrl::StrictMode).host().toLower();
+}
+
 bool hasSupportedDownloadUrl(const QJsonObject& file)
 {
     static const QSet<QString> hosts{ "cdn.modrinth.com", "edge.forgecdn.net", "mediafilez.forgecdn.net", "media.forgecdn.net" };
@@ -57,6 +73,52 @@ bool hasSupportedDownloadUrl(const QJsonObject& file)
     return url.isValid() && url.scheme() == "https" && hosts.contains(url.host().toLower()) && url.userInfo().isEmpty() &&
            url.port() == -1 && !url.hasFragment() && !url.path().isEmpty();
 }
+
+// SPEC section 3, `env`. Format version 1 only knows client-required files; version 2 allows any combination of
+// required, optional and unsupported except unsupported on both sides. A missing key means unknown.
+bool validEnv(const QJsonValue& value, int formatVersion)
+{
+    if (!value.isObject())
+        return false;
+    const auto env = value.toObject();
+    if (formatVersion == 1)
+        return env.isEmpty() ||
+               (env.value("client") == "required" && (env.value("server") == "required" || env.value("server") == "unsupported"));
+    for (const auto* side : { "client", "server" })
+        if (env.contains(side) && !EnvValues.contains(env.value(side).toString()))
+            return false;
+    return !(env.value("client") == "unsupported" && env.value("server") == "unsupported");
+}
+
+// A public host name with an optional port; never an IP address.
+bool validAddress(const QJsonValue& value)
+{
+    static const QRegularExpression pattern(QRegularExpression::anchoredPattern(
+        QStringLiteral("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+(:[0-9]{1,5})?")));
+    static const QRegularExpression numeric(QRegularExpression::anchoredPattern(QStringLiteral("[0-9]+")));
+    if (!value.isString())
+        return false;
+    const auto address = value.toString();
+    if (address.size() > 253 || !pattern.match(address).hasMatch())
+        return false;
+    const auto colon = address.indexOf(':');
+    if (colon >= 0) {
+        const auto port = address.mid(colon + 1).toInt();
+        if (port < 1 || port > 65535)
+            return false;
+    }
+    // A host name never ends in an all-numeric label, so this refuses IPv4 addresses.
+    const auto host = colon >= 0 ? address.left(colon) : address;
+    return !numeric.match(host.mid(host.lastIndexOf('.') + 1)).hasMatch();
+}
+
+bool validFileSize(const QJsonValue& value)
+{
+    if (!value.isDouble())
+        return false;
+    const auto size = value.toDouble();
+    return size >= 0 && size <= 9007199254740991.0 && std::floor(size) == size;
+}
 }  // namespace
 
 bool SharePack::requiresManualDownload(const QJsonObject& file)
@@ -64,10 +126,26 @@ bool SharePack::requiresManualDownload(const QJsonObject& file)
     return file.value("pohonManualDownload") == true;
 }
 
+bool SharePack::isCurseForgeDownload(const QJsonObject& file)
+{
+    return !requiresManualDownload(file) && CurseForgeHosts.contains(downloadHost(file));
+}
+
+SharePack::LauncherAction SharePack::launcherAction(const QJsonObject& file)
+{
+    if (requiresManualDownload(file))
+        return LauncherAction::UploadYourself;
+    if (file.value("env").toObject().value("client") == "unsupported")
+        return LauncherAction::SkipServerOnly;
+    return LauncherAction::Install;
+}
+
 bool SharePack::validate(const QJsonObject& obj, QString* error)
 {
-    if (obj.value("formatVersion") != 1 || obj.value("game") != "minecraft" || !safeText(obj.value("name")))
+    const auto formatVersion = obj.value("formatVersion");
+    if ((formatVersion != 1 && formatVersion != 2) || obj.value("game") != "minecraft" || !safeText(obj.value("name")))
         return fail(error, QObject::tr("Invalid share pack header."));
+    const int version = formatVersion.toInt();
     if (!obj.value("dependencies").isObject())
         return fail(error, QObject::tr("Missing game dependencies."));
     auto deps = obj.value("dependencies").toObject();
@@ -79,13 +157,19 @@ bool SharePack::validate(const QJsonObject& obj, QString* error)
         if (!allowedDeps.contains(it.key()) || !safeText(it.value()) || !versionPattern.match(it.value().toString()).hasMatch() ||
             it.value().toString().contains(".."))
             return fail(error, QObject::tr("Invalid game dependency."));
+    if (obj.contains("pohonServer")) {
+        const auto server = obj.value("pohonServer").toObject();
+        if (!obj.value("pohonServer").isObject() || !safeText(server.value("name"), 64) || !validAddress(server.value("address")))
+            return fail(error, QObject::tr("Invalid server address in share code."));
+    }
     if (!obj.value("files").isArray())
         return fail(error, QObject::tr("Missing mod list."));
     auto files = obj.value("files").toArray();
     if (files.size() > 5000)
         return fail(error, QObject::tr("Too many mods in share code."));
     QSet<QString> paths;
-    const QRegularExpression sha512(QStringLiteral("^[a-fA-F0-9]{128}$"));
+    // SPEC section 3: hashes are lower case hex.
+    const QRegularExpression sha512(QStringLiteral("^[a-f0-9]{128}$"));
     for (const auto& v : files) {
         if (!v.isObject())
             return fail(error, QObject::tr("Invalid mod entry."));
@@ -110,9 +194,7 @@ bool SharePack::validate(const QJsonObject& obj, QString* error)
             if (!hasSupportedDownloadUrl(f))
                 return fail(error, QObject::tr("Untrusted download URL for %1.").arg(path));
         }
-        auto env = f.value("env").toObject();
-        if (!env.isEmpty() &&
-            (env.value("client") != "required" || (env.value("server") != "required" && env.value("server") != "unsupported")))
+        if (f.contains("env") && !validEnv(f.value("env"), version))
             return fail(error, QObject::tr("Invalid mod environment for %1.").arg(path));
         auto server = f.value("pohonServerRequirement");
         if (!server.isUndefined() && server != "required" && server != "optional" && server != "unknown")
@@ -120,8 +202,45 @@ bool SharePack::validate(const QJsonObject& obj, QString* error)
         for (auto key : { "name", "version" })
             if (f.contains(key) && !safeText(f.value(key)))
                 return fail(error, QObject::tr("Invalid mod information for %1.").arg(path));
+        if (f.contains("fileSize") && !validFileSize(f.value("fileSize")))
+            return fail(error, QObject::tr("Invalid file size for %1.").arg(path));
     }
     return true;
+}
+
+QJsonObject SharePack::installIndex(const QJsonObject& manifest)
+{
+    QJsonArray files;
+    for (const auto& value : manifest.value("files").toArray()) {
+        auto file = value.toObject();
+        if (launcherAction(file) != LauncherAction::Install)
+            continue;
+        file.remove("env");
+        files.append(file);
+    }
+    return { { "formatVersion", 1 },
+             { "game", manifest.value("game") },
+             { "name", manifest.value("name") },
+             { "dependencies", manifest.value("dependencies") },
+             { "files", files } };
+}
+
+QJsonObject SharePack::knownEnv(bool fromModrinth, ModPlatform::Side side, const QString& serverDeclaration)
+{
+    QJsonObject env;
+    if (!fromModrinth)
+        return env;
+    if (side == ModPlatform::Side::ServerSide)
+        env["client"] = "unsupported";
+    else if (side == ModPlatform::Side::ClientSide || side == ModPlatform::Side::UniversalSide)
+        env["client"] = "required";
+    if (EnvValues.contains(serverDeclaration))
+        env["server"] = serverDeclaration;
+    else if (side == ModPlatform::Side::ClientSide)
+        env["server"] = "unsupported";
+    if (env.value("client") == "unsupported" && env.value("server") == "unsupported")
+        env.remove("server");
+    return env;
 }
 
 QString SharePack::sanitizeText(const QString& text, int max)
@@ -143,6 +262,7 @@ QJsonObject SharePack::sanitizeForExport(const QJsonObject& manifest, QStringLis
 {
     static const QRegularExpression sha512(QStringLiteral("^[a-fA-F0-9]{128}$"));
     auto result = manifest;
+    const int formatVersion = manifest.value("formatVersion").toInt();
     auto name = sanitizeText(manifest.value("name").toString());
     result["name"] = name.isEmpty() ? QStringLiteral("Modpack") : name;
 
@@ -170,11 +290,25 @@ QJsonObject SharePack::sanitizeForExport(const QJsonObject& manifest, QStringLis
             file["pohonManualDownload"] = true;
         } else {
             file.remove("pohonManualDownload");
+            // The share code service only takes lower-case hashes.
+            auto hashes = file.value("hashes").toObject();
+            hashes["sha512"] = hashes.value("sha512").toString().toLower();
+            file["hashes"] = hashes;
         }
-        const auto env = file.value("env").toObject();
-        if (file.contains("env") && (!env.isEmpty() && (env.value("client") != "required" ||
-                                                        (env.value("server") != "required" && env.value("server") != "unsupported"))))
-            file.remove("env");
+        if (file.contains("env")) {
+            auto env = file.value("env").toObject();
+            if (formatVersion != 1) {
+                for (const auto* side : { "client", "server" })
+                    if (env.contains(side) && !EnvValues.contains(env.value(side).toString()))
+                        env.remove(side);
+                if (env.value("client") == "unsupported" && env.value("server") == "unsupported")
+                    env.remove("server");
+            }
+            if (env.isEmpty() || !validEnv(env, formatVersion))
+                file.remove("env");
+            else
+                file["env"] = env;
+        }
         const auto server = file.value("pohonServerRequirement");
         if (!server.isUndefined() && server != "required" && server != "optional" && server != "unknown")
             file.remove("pohonServerRequirement");
@@ -187,6 +321,8 @@ QJsonObject SharePack::sanitizeForExport(const QJsonObject& manifest, QStringLis
             else
                 file[key] = text;
         }
+        if (file.contains("fileSize") && !validFileSize(file.value("fileSize")))
+            file.remove("fileSize");
         files.append(file);
     }
     result["files"] = files;
@@ -224,16 +360,18 @@ QJsonObject SharePack::requiredOnly(const QJsonObject& manifest)
     return result;
 }
 
-QString SharePack::encode(const QJsonObject& manifest, QString* error)
+bool SharePack::isLegacyCode(const QString& code)
 {
-    if (!validate(manifest, error))
-        return {};
-    auto json = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
-    if (json.size() > MaxJson) {
-        fail(error, QObject::tr("Share pack is too large."));
-        return {};
+    // Whitespace may sit inside the prefix too (see decode()).
+    QString start;
+    for (const QChar c : code) {
+        if (c.isSpace() || c.category() == QChar::Other_Format)
+            continue;
+        start.append(c);
+        if (start.size() == Prefix.size())
+            break;
     }
-    return Prefix + QString::fromLatin1(qCompress(json, 9).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    return start == Prefix;
 }
 
 bool SharePack::decode(const QString& code, QJsonObject* manifest, QString* error)
@@ -279,6 +417,118 @@ bool SharePack::decode(const QString& code, QJsonObject* manifest, QString* erro
         return fail(error, error && !error->isEmpty() ? *error : QObject::tr("Invalid share code contents."));
     *manifest = doc.object();
     return true;
+}
+
+QString SharePack::normalizeShortCode(const QString& text)
+{
+    if (text.size() > 256)
+        return {};
+    QString compact;
+    for (const QChar c : text) {
+        if (c.isSpace() || c.category() == QChar::Other_Format || c.category() == QChar::Punctuation_Dash)
+            continue;
+        compact.append(c.toUpper());
+    }
+    if (!compact.startsWith("PM"))
+        return {};
+    auto body = compact.mid(2);
+    if (body.size() != 12)
+        return {};
+    for (auto& c : body) {
+        if (c == 'O')
+            c = '0';
+        else if (c == 'I' || c == 'L')
+            c = '1';
+        if (!ShortCodeAlphabet.contains(c))
+            return {};
+    }
+    return QStringLiteral("PM-%1-%2-%3").arg(body.left(4), body.mid(4, 4), body.mid(8));
+}
+
+QUrl SharePack::shareCodesUrl(const QString& baseUrl, const QString& code)
+{
+    auto base = baseUrl.trimmed();
+    while (base.endsWith('/'))
+        base.chop(1);
+    return QUrl(base + QStringLiteral("/api/v1/share-codes") + (code.isEmpty() ? QString() : '/' + code));
+}
+
+QString SharePack::createErrorMessage(int status, const QString& networkError)
+{
+    switch (status) {
+        case 413:
+            return QObject::tr("This modpack is too large to share (the limit is 4 MiB). Remove some mods and try again.");
+        case 422:
+            return QObject::tr("The share code service rejected this modpack as invalid. Update PohonMC and try again.");
+        case 429:
+            return QObject::tr("Too many share codes were made from your connection. Wait a minute and try again.");
+        case 503:
+            return QObject::tr("The share code service is busy. Try again in a moment.");
+        default:
+            break;
+    }
+    if (status <= 0)
+        return QObject::tr("Could not reach the share code service: %1").arg(networkError);
+    return QObject::tr("The share code service could not make a code (HTTP %1). Try again later.").arg(status);
+}
+
+QString SharePack::fetchErrorMessage(int status, const QString& networkError)
+{
+    switch (status) {
+        case 404:
+            return QObject::tr("Unknown or expired share code. Codes from the launcher expire after 7 days; ask for a new one.");
+        case 429:
+            return QObject::tr("Too many share codes were opened from your connection. Wait a minute and try again.");
+        case 503:
+            return QObject::tr("The share code service is busy. Try again in a moment.");
+        default:
+            break;
+    }
+    if (status <= 0)
+        return QObject::tr("Could not reach the share code service: %1").arg(networkError);
+    return QObject::tr("The share code service could not open this code (HTTP %1). Try again later.").arg(status);
+}
+
+bool SharePack::parseCreated(const QByteArray& body, QString* code, QDateTime* expiresAt, QString* error)
+{
+    const auto doc = QJsonDocument::fromJson(body);
+    const auto object = doc.object();
+    const auto created = normalizeShortCode(object.value("code").toString());
+    const auto expiry = QDateTime::fromString(object.value("expiresAt").toString(), Qt::ISODateWithMs);
+    if (!doc.isObject() || created.isEmpty() || created != object.value("code").toString() || !expiry.isValid())
+        return fail(error, QObject::tr("The share code service sent an unexpected answer. Try again later."));
+    if (code)
+        *code = created;
+    if (expiresAt)
+        *expiresAt = expiry;
+    return true;
+}
+
+bool SharePack::parseManifest(const QByteArray& body, QJsonObject* manifest, QString* error)
+{
+    if (body.size() > MaxJson)
+        return fail(error, QObject::tr("Invalid or oversized share code."));
+    QJsonParseError parseError;
+    const auto doc = QJsonDocument::fromJson(body, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject())
+        return fail(error, QObject::tr("Invalid share code contents."));
+    if (!validate(doc.object(), error))
+        return false;
+    if (manifest)
+        *manifest = doc.object();
+    return true;
+}
+
+QByteArray SharePack::createBody(const QJsonObject& manifest, QString* error)
+{
+    if (!validate(manifest, error))
+        return {};
+    auto json = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
+    if (json.size() > MaxJson) {
+        fail(error, QObject::tr("This modpack is too large to share (the limit is 4 MiB). Remove some mods and try again."));
+        return {};
+    }
+    return json;
 }
 
 SharePackExportTask::SharePackExportTask(MinecraftInstance* instance) : m_instance(instance) {}
@@ -335,12 +585,15 @@ void SharePackExportTask::executeTask()
     connect(task.get(), &Task::aborted, this, &SharePackExportTask::emitAborted);
     connect(task.get(), &Task::succeeded, this, [this, exporter = task.get(), paths = std::move(paths)] {
         m_manifest = QJsonDocument::fromJson(exporter->manifestIndex()).object();
+        m_manifest["formatVersion"] = 2;
         QJsonArray files;
         QSet<QString> downloadablePaths;
         const auto resolvedFiles = m_manifest.value("files").toArray();
         for (const auto& value : resolvedFiles) {
-            const auto file = value.toObject();
+            auto file = value.toObject();
             if (hasSupportedDownloadUrl(file)) {
+                // The exporter's `env` is a guess; only what the mod's metadata says goes into the share code.
+                file.remove("env");
                 files.append(file);
                 downloadablePaths.insert(file.value("path").toString());
             }
@@ -360,6 +613,12 @@ void SharePackExportTask::executeTask()
                     // Raw metadata may hold control characters or be overlong; sanitizeForExport() cleans both.
                     file["name"] = mod->name();
                     file["version"] = mod->version();
+                    if (const auto metadata = mod->metadata(); metadata && !SharePack::requiresManualDownload(file)) {
+                        const auto env = SharePack::knownEnv(metadata->provider == ModPlatform::ResourceProvider::MODRINTH, metadata->side,
+                                                             metadata->serverRequirementDeclaration);
+                        if (!env.isEmpty())
+                            file["env"] = env;
+                    }
                     break;
                 }
             }
@@ -371,14 +630,90 @@ void SharePackExportTask::executeTask()
         for (const auto& path : skipped)
             logWarning(tr("%1 cannot be shared because its file name is not supported, so it was left out of the share code.").arg(path));
         QString error;
-        m_code = SharePack::encode(m_manifest, &error);
-        if (m_code.isEmpty()) {
+        if (!SharePack::validate(m_manifest, &error)) {
             emitFailed(error);
             return;
         }
         emitSucceeded();
     });
     task->start();
+}
+
+ShareCodeCreateTask::ShareCodeCreateTask(QJsonObject manifest, QNetworkAccessManager* network, QString baseUrl)
+    : m_manifest(std::move(manifest)), m_network(network), m_baseUrl(std::move(baseUrl))
+{}
+bool ShareCodeCreateTask::abort()
+{
+    return !m_request || m_request->abort();
+}
+void ShareCodeCreateTask::executeTask()
+{
+    QString error;
+    auto body = SharePack::createBody(m_manifest, &error);
+    if (body.isEmpty()) {
+        emitFailed(error);
+        return;
+    }
+    setStatus(tr("Making a share code..."));
+    auto [request, response] = Net::Upload::makeByteArray(SharePack::shareCodesUrl(m_baseUrl), std::move(body));
+    request->setNetwork(m_network);
+    m_request = request;
+    connect(request.get(), &Task::progress, this, &Task::setProgress);
+    connect(request.get(), &Task::aborted, this, &ShareCodeCreateTask::emitAborted);
+    connect(request.get(), &Task::failed, this, [this, request = request.get()] {
+        emitFailed(SharePack::createErrorMessage(request->replyStatusCode(), request->errorString()));
+    });
+    connect(request.get(), &Task::succeeded, this, [this, request = request.get(), response] {
+        if (request->replyStatusCode() != 201) {
+            emitFailed(SharePack::createErrorMessage(request->replyStatusCode(), request->errorString()));
+            return;
+        }
+        QString error;
+        if (!SharePack::parseCreated(*response, &m_code, &m_expiresAt, &error)) {
+            emitFailed(error);
+            return;
+        }
+        emitSucceeded();
+    });
+    request->start();
+}
+
+ShareCodeFetchTask::ShareCodeFetchTask(QString code, QNetworkAccessManager* network, QString baseUrl)
+    : m_code(std::move(code)), m_network(network), m_baseUrl(std::move(baseUrl))
+{}
+bool ShareCodeFetchTask::abort()
+{
+    return !m_request || m_request->abort();
+}
+void ShareCodeFetchTask::executeTask()
+{
+    const auto code = SharePack::normalizeShortCode(m_code);
+    if (code.isEmpty()) {
+        emitFailed(tr("Invalid or unsupported share code."));
+        return;
+    }
+    setStatus(tr("Opening share code %1...").arg(code));
+    auto [request, response] = Net::Download::makeByteArray(SharePack::shareCodesUrl(m_baseUrl, code));
+    request->setNetwork(m_network);
+    m_request = request;
+    connect(request.get(), &Task::progress, this, &Task::setProgress);
+    connect(request.get(), &Task::aborted, this, &ShareCodeFetchTask::emitAborted);
+    connect(request.get(), &Task::failed, this, [this, request = request.get()] {
+        emitFailed(SharePack::fetchErrorMessage(request->replyStatusCode(), request->errorString()));
+    });
+    connect(request.get(), &Task::succeeded, this, [this, request = request.get(), response] {
+        if (request->replyStatusCode() != 200) {
+            emitFailed(SharePack::fetchErrorMessage(request->replyStatusCode(), request->errorString()));
+            return;
+        }
+        QString error;
+        if (!SharePack::parseManifest(*response, &m_manifest, &error)) {
+            emitFailed(error);
+            return;
+        }
+        emitSucceeded();
+    });
+    request->start();
 }
 
 SharePackImportTask::SharePackImportTask(QJsonObject manifest, QWidget* parent) : m_manifest(std::move(manifest)), m_parent(parent) {}
@@ -393,25 +728,27 @@ void SharePackImportTask::executeTask()
         emitFailed(error);
         return;
     }
-    QJsonArray downloads;
     QMap<QString, QString> requirements;
     for (const auto& value : m_manifest.value("files").toArray()) {
         const auto file = value.toObject();
         const auto fileName = QFileInfo(file.value("path").toString()).fileName();
+        switch (SharePack::launcherAction(file)) {
+            case SharePack::LauncherAction::UploadYourself:
+                logWarning(tr("%1 is missing. Ask your friend to share the file manually, then add it to this instance’s Mods folder.")
+                               .arg(fileName));
+                continue;
+            case SharePack::LauncherAction::SkipServerOnly:
+                logWarning(tr("%1 is a server-only mod, so it was not installed.").arg(fileName));
+                continue;
+            case SharePack::LauncherAction::Install:
+                break;
+        }
         const auto requirement = file.value("pohonServerRequirement").toString("unknown");
         if (requirement != "unknown")
             requirements.insert(fileName, requirement);
-        if (SharePack::requiresManualDownload(file)) {
-            logWarning(
-                tr("%1 is missing. Ask your friend to share the file manually, then add it to this instance’s Mods folder.").arg(fileName));
-        } else {
-            downloads.append(file);
-        }
     }
-    auto downloadManifest = m_manifest;
-    downloadManifest.insert("files", downloads);
     QFile index(QDir(m_stagingPath).filePath("modrinth.index.json"));
-    const auto indexData = QJsonDocument(downloadManifest).toJson(QJsonDocument::Compact);
+    const auto indexData = QJsonDocument(SharePack::installIndex(m_manifest)).toJson(QJsonDocument::Compact);
     if (!index.open(QIODevice::WriteOnly | QIODevice::Truncate) || index.write(indexData) != indexData.size()) {
         emitFailed(tr("Could not write share pack index."));
         return;
@@ -422,6 +759,11 @@ void SharePackImportTask::executeTask()
     if (!requirements.isEmpty() && !ModFolderModel::setServerRequirements(mods, requirements)) {
         emitFailed(tr("Could not save server requirements."));
         return;
+    }
+    if (const auto server = m_manifest.value("pohonServer").toObject(); !server.isEmpty()) {
+        const auto address = server.value("address").toString();
+        if (!ServersDat::addServer(QDir(m_stagingPath).filePath("minecraft/servers.dat"), server.value("name").toString(), address))
+            logWarning(tr("Could not add %1 to the server list. Add it in Multiplayer yourself.").arg(address));
     }
     auto task = makeShared<ModrinthCreationTask>(m_stagingPath, m_globalSettings, m_parent, QString());
     task->setCreateOnly();

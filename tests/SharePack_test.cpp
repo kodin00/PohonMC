@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "modplatform/share/SharePack.h"
+#include <tag_compound.h>
+#include <tag_list.h>
+#include <tag_string.h>
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
+#include "minecraft/ServersDat.h"
 
 class SharePackTest : public QObject {
     Q_OBJECT
@@ -34,6 +40,34 @@ class SharePackTest : public QObject {
         m["files"] = files;
         return m;
     }
+    // Older launchers made these codes; this one only opens them.
+    static QString encode(const QJsonObject& manifest)
+    {
+        if (!SharePack::validate(manifest))
+            return {};
+        const auto json = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
+        return "POHON1:" + QString::fromLatin1(qCompress(json, 9).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    }
+    static QJsonObject readJson(const QString& path)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        return QJsonDocument::fromJson(file.readAll()).object();
+    }
+    static QString fixtures() { return QFINDTESTDATA("../server/share-codes/fixtures"); }
+    static QString actionName(SharePack::LauncherAction action)
+    {
+        switch (action) {
+            case SharePack::LauncherAction::Install:
+                return "install";
+            case SharePack::LauncherAction::SkipServerOnly:
+                return "skip_server_only";
+            case SharePack::LauncherAction::UploadYourself:
+                return "upload_yourself";
+        }
+        return {};
+    }
     static QString encodeRaw(const QByteArray& json, quint32 declared)
     {
         QByteArray raw = qCompress(json);  // 4-byte big-endian length + zlib stream
@@ -50,7 +84,7 @@ class SharePackTest : public QObject {
         auto sanitised = SharePack::sanitizeForExport(withFiles({ file, downloadable("mods/b.jar") }));
         QString error;
         QVERIFY2(SharePack::validate(sanitised, &error), qPrintable(error));
-        QVERIFY(!SharePack::encode(sanitised).isEmpty());
+        QVERIFY(!encode(sanitised).isEmpty());
         const auto out = sanitised["files"].toArray()[0].toObject();
         QVERIFY(out["name"].toString().startsWith("EvilName"));
         QVERIFY(out["name"].toString().size() <= 256);
@@ -93,7 +127,7 @@ class SharePackTest : public QObject {
     void decodeStripsAllWhitespace()
     {
         const auto original = manifest();
-        const auto code = SharePack::encode(original);
+        const auto code = encode(original);
         QVERIFY(!code.isEmpty());
         QString wrapped;
         for (int i = 0; i < code.size(); i += 20)
@@ -184,7 +218,7 @@ class SharePackTest : public QObject {
     {
         auto original = manifest();
         QString error;
-        auto code = SharePack::encode(original, &error);
+        auto code = encode(original);
         QVERIFY2(!code.isEmpty(), qPrintable(error));
         QJsonObject decoded;
         QVERIFY2(SharePack::decode(code, &decoded, &error), qPrintable(error));
@@ -206,7 +240,7 @@ class SharePackTest : public QObject {
         files.append(manual);
         original.insert("files", files);
         QString error;
-        const auto code = SharePack::encode(original, &error);
+        const auto code = encode(original);
         QVERIFY2(!code.isEmpty(), qPrintable(error));
         QJsonObject decoded;
         QVERIFY2(SharePack::decode(code, &decoded, &error), qPrintable(error));
@@ -220,7 +254,7 @@ class SharePackTest : public QObject {
     void rejectsUntrustedInputs()
     {
         auto m = manifest();
-        m["formatVersion"] = 2;
+        m["formatVersion"] = 3;
         QVERIFY(!SharePack::validate(m));
         m = manifest();
         m["dependencies"] = QJsonObject{ { "minecraft", "../unsafe" } };
@@ -251,6 +285,218 @@ class SharePackTest : public QObject {
         files[0] = file;
         m["files"] = files;
         QVERIFY(!SharePack::validate(m));
+        file["hashes"] = QJsonObject{ { "sha512", QString(128, 'A') } };
+        files[0] = file;
+        m["files"] = files;
+        QVERIFY(!SharePack::validate(m));
+    }
+    void fixturesMatchExpectations()
+    {
+        const QDir dir(fixtures());
+        QVERIFY2(dir.exists(), "server/share-codes/fixtures not found");
+        const auto expectations = readJson(dir.filePath("expectations.json"));
+        QVERIFY(!expectations.isEmpty());
+        const auto names = dir.entryList({ "*.json" }, QDir::Files);
+        // Every manifest fixture has an expectation and the other way round.
+        QCOMPARE(names.size() - 1, expectations.size());
+        for (auto it = expectations.begin(); it != expectations.end(); ++it) {
+            const auto manifest = readJson(dir.filePath(it.key() + ".json"));
+            QVERIFY2(!manifest.isEmpty(), qPrintable(it.key()));
+            QString error;
+            const bool valid = SharePack::validate(manifest, &error);
+            QVERIFY2(valid == it.value().toObject().value("valid").toBool(), qPrintable(it.key() + ": " + error));
+        }
+    }
+    void launcherInstallsPerSpec()
+    {
+        const QDir dir(fixtures());
+        const auto manifest = readJson(dir.filePath("v2-full.json"));
+        const auto expected = readJson(dir.filePath("expectations.json")).value("v2-full").toObject().value("launcher").toObject();
+        QVERIFY(!expected.isEmpty());
+        const auto files = manifest.value("files").toArray();
+        QCOMPARE(files.size(), expected.size());
+        for (const auto& value : files) {
+            const auto file = value.toObject();
+            const auto name = QFileInfo(file.value("path").toString()).fileName();
+            QCOMPARE(actionName(SharePack::launcherAction(file)), expected.value(name).toString());
+        }
+        QVERIFY(SharePack::isCurseForgeDownload(files[5].toObject()));
+        QVERIFY(!SharePack::isCurseForgeDownload(files[0].toObject()));
+        QVERIFY(!SharePack::isCurseForgeDownload(files[6].toObject()));
+
+        // The index handed to the instance creation task holds only the installed files, as format version 1 without
+        // `env`, so client-optional files are not turned into optional ones.
+        const auto index = SharePack::installIndex(manifest);
+        QCOMPARE(index.value("formatVersion").toInt(), 1);
+        QVERIFY(!index.contains("pohonServer"));
+        QStringList installed;
+        for (const auto& value : index.value("files").toArray()) {
+            QVERIFY(!value.toObject().contains("env"));
+            installed << QFileInfo(value.toObject().value("path").toString()).fileName();
+        }
+        QStringList wanted;
+        for (auto it = expected.begin(); it != expected.end(); ++it)
+            if (it.value() == "install")
+                wanted << it.key();
+        installed.sort();
+        wanted.sort();
+        QCOMPARE(installed, wanted);
+        QString error;
+        QVERIFY2(SharePack::validate(index, &error), qPrintable(error));
+    }
+    void shortCodeNormalisation()
+    {
+        QCOMPARE(SharePack::normalizeShortCode("PM-ABCD-EFGH-JKMN"), QString("PM-ABCD-EFGH-JKMN"));
+        QCOMPARE(SharePack::normalizeShortCode("  pm-abcd-efgh-jkmn\n"), QString("PM-ABCD-EFGH-JKMN"));
+        QCOMPARE(SharePack::normalizeShortCode("PMABCDEFGHJKMN"), QString("PM-ABCD-EFGH-JKMN"));
+        QCOMPARE(SharePack::normalizeShortCode("PM - ABCD\r\nEFGH -- JKMN"), QString("PM-ABCD-EFGH-JKMN"));
+        QCOMPARE(SharePack::normalizeShortCode(QString("PM–ABCD—EFGH​JKMN")), QString("PM-ABCD-EFGH-JKMN"));
+        // Crockford reading of look-alikes.
+        QCOMPARE(SharePack::normalizeShortCode("PM-O0IL-1234-5678"), QString("PM-0011-1234-5678"));
+        QCOMPARE(SharePack::normalizeShortCode("PM-0000-0000-000"), QString());
+        QCOMPARE(SharePack::normalizeShortCode("PM-0000-0000-00000"), QString());
+        QCOMPARE(SharePack::normalizeShortCode("PM-UUUU-0000-0000"), QString());
+        QCOMPARE(SharePack::normalizeShortCode("XM-0000-0000-0000"), QString());
+        QCOMPARE(SharePack::normalizeShortCode("PM-0000-0000-000!"), QString());
+        QCOMPARE(SharePack::normalizeShortCode(""), QString());
+        QCOMPARE(SharePack::normalizeShortCode("POHON1:abc"), QString());
+
+        QVERIFY(SharePack::isLegacyCode(" POH\nON1:abc"));
+        QVERIFY(!SharePack::isLegacyCode("PM-0000-0000-0000"));
+        QVERIFY(!SharePack::isLegacyCode(""));
+
+        QCOMPARE(SharePack::shareCodesUrl("https://example.id/", "PM-0000-0000-0000").toString(),
+                 QString("https://example.id/api/v1/share-codes/PM-0000-0000-0000"));
+        QCOMPARE(SharePack::shareCodesUrl("https://example.id").toString(), QString("https://example.id/api/v1/share-codes"));
+    }
+    void legacyCodesStillOpen()
+    {
+        auto original = manifest();
+        const auto code = encode(original);
+        QVERIFY(code.startsWith("POHON1:"));
+        QVERIFY(SharePack::isLegacyCode(code));
+        QJsonObject decoded;
+        QString error;
+        QVERIFY2(SharePack::decode(code, &decoded, &error), qPrintable(error));
+        QCOMPARE(decoded, original);
+        // A v1 legacy code keeps the v1 `env` rules.
+        const auto v1 = readJson(QDir(fixtures()).filePath("v1-basic.json"));
+        QVERIFY(SharePack::decode(encode(v1), &decoded));
+        QCOMPARE(decoded, v1);
+    }
+    void serviceResponses()
+    {
+        QString code;
+        QDateTime expiresAt;
+        QVERIFY(SharePack::parseCreated(R"({"code":"PM-ABCD-EFGH-JKMN","expiresAt":"2026-12-16T10:00:00.000Z"})", &code, &expiresAt));
+        QCOMPARE(code, QString("PM-ABCD-EFGH-JKMN"));
+        QCOMPARE(expiresAt, QDateTime(QDate(2026, 12, 16), QTime(10, 0), QTimeZone::UTC));
+        QVERIFY(!SharePack::parseCreated(R"({"code":"pm-abcd-efgh-jkmn","expiresAt":"2026-12-16T10:00:00.000Z"})", &code, &expiresAt));
+        QVERIFY(!SharePack::parseCreated(R"({"code":"PM-ABCD-EFGH-JKMN"})", &code, &expiresAt));
+        QVERIFY(!SharePack::parseCreated("not json", &code, &expiresAt));
+
+        QJsonObject fetched;
+        const auto body = QJsonDocument(readJson(QDir(fixtures()).filePath("v2-full.json"))).toJson();
+        QVERIFY(SharePack::parseManifest(body, &fetched));
+        QVERIFY(fetched.contains("pohonServer"));
+        QVERIFY(!SharePack::parseManifest(QJsonDocument(readJson(QDir(fixtures()).filePath("invalid-host.json"))).toJson(), &fetched));
+        QVERIFY(!SharePack::parseManifest("[]", &fetched));
+        QVERIFY(!SharePack::parseManifest(QByteArray(4 * 1024 * 1024 + 1, ' '), &fetched));
+
+        QVERIFY(SharePack::fetchErrorMessage(404, {}).contains("expired"));
+        QCOMPARE(SharePack::createErrorMessage(413, {}), SharePack::createErrorMessage(413, "x"));
+        QSet<QString> messages;
+        for (int status : { 413, 422, 429, 503, 500, 0 })
+            messages.insert(SharePack::createErrorMessage(status, "offline"));
+        QCOMPARE(messages.size(), 6);
+        QVERIFY(SharePack::createErrorMessage(0, "offline").contains("offline"));
+
+        QString error;
+        QVERIFY(SharePack::createBody(withFiles({ downloadable("mods/../a.jar") }), &error).isEmpty());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!SharePack::createBody(manifest()).isEmpty());
+    }
+    void exportWritesVersion2Env()
+    {
+        using ModPlatform::Side;
+        QCOMPARE(SharePack::knownEnv(false, Side::ClientSide, "unsupported"), QJsonObject());
+        QCOMPARE(SharePack::knownEnv(true, Side::UniversalSide, "optional"),
+                 (QJsonObject{ { "client", "required" }, { "server", "optional" } }));
+        QCOMPARE(SharePack::knownEnv(true, Side::UniversalSide, ""), (QJsonObject{ { "client", "required" } }));
+        QCOMPARE(SharePack::knownEnv(true, Side::ClientSide, ""), (QJsonObject{ { "client", "required" }, { "server", "unsupported" } }));
+        QCOMPARE(SharePack::knownEnv(true, Side::ServerSide, "required"),
+                 (QJsonObject{ { "client", "unsupported" }, { "server", "required" } }));
+        // Never unsupported on both sides.
+        QCOMPARE(SharePack::knownEnv(true, Side::ServerSide, "unsupported"), (QJsonObject{ { "client", "unsupported" } }));
+        QCOMPARE(SharePack::knownEnv(true, Side::NoSide, ""), QJsonObject());
+
+        auto both = downloadable("mods/both.jar");
+        both["env"] = QJsonObject{ { "client", "unsupported" }, { "server", "unsupported" } };
+        auto odd = downloadable("mods/odd.jar");
+        odd["env"] = QJsonObject{ { "client", "sometimes" }, { "server", "optional" } };
+        auto upper = downloadable("mods/upper.jar");
+        upper["hashes"] = QJsonObject{ { "sha512", QString(128, 'A') } };
+        auto m = withFiles({ both, odd, upper });
+        m["formatVersion"] = 2;
+        const auto sanitised = SharePack::sanitizeForExport(m);
+        QString error;
+        QVERIFY2(SharePack::validate(sanitised, &error), qPrintable(error));
+        const auto files = sanitised.value("files").toArray();
+        QCOMPARE(files[0].toObject().value("env").toObject(), (QJsonObject{ { "client", "unsupported" } }));
+        QCOMPARE(files[1].toObject().value("env").toObject(), (QJsonObject{ { "server", "optional" } }));
+        QCOMPARE(files[2].toObject().value("hashes").toObject().value("sha512").toString(), QString(128, 'a'));
+    }
+    void validatesVersion2Fields()
+    {
+        auto m = manifest();
+        m["formatVersion"] = 2;
+        QVERIFY(SharePack::validate(m));
+        for (const QString& address : { "play.example.id", "play.example.id:25565", "a-b.example.id:1" }) {
+            m["pohonServer"] = QJsonObject{ { "name", "Server" }, { "address", address } };
+            QVERIFY2(SharePack::validate(m), qPrintable(address));
+        }
+        for (const QString& address : { "10.0.0.1", "10.0.0.1:25565", "localhost", "Play.example.id", "play.example.id:0",
+                                        "play.example.id:65536", "play.example.id\n", "-a.example.id", "play.example.id:" }) {
+            m["pohonServer"] = QJsonObject{ { "name", "Server" }, { "address", address } };
+            QVERIFY2(!SharePack::validate(m), qPrintable(address));
+        }
+        m["pohonServer"] = QJsonObject{ { "name", QString(65, 'x') }, { "address", "play.example.id" } };
+        QVERIFY(!SharePack::validate(m));
+        m.remove("pohonServer");
+
+        auto file = downloadable("mods/a.jar");
+        file["fileSize"] = -1;
+        QVERIFY(!SharePack::validate(withFiles({ file })));
+        file["fileSize"] = 1.5;
+        QVERIFY(!SharePack::validate(withFiles({ file })));
+        file["fileSize"] = 1024;
+        QVERIFY(SharePack::validate(withFiles({ file })));
+        file["env"] = QJsonObject{ { "client", "optional" } };
+        QVERIFY(!SharePack::validate(withFiles({ file })));  // v1
+        m = withFiles({ file });
+        m["formatVersion"] = 2;
+        QVERIFY(SharePack::validate(m));
+        file["env"] = "required";
+        m = withFiles({ file });
+        m["formatVersion"] = 2;
+        QVERIFY(!SharePack::validate(m));
+    }
+    void addsSharedServerToServerList()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = QDir(dir.path()).filePath("minecraft/servers.dat");
+        QVERIFY(ServersDat::addServer(path, "Example Server", "play.example.id"));
+        QVERIFY(ServersDat::addServer(path, "Again", "play.example.id"));
+        QVERIFY(ServersDat::addServer(path, "Other", "other.example.id:25566"));
+        const auto list = ServersDat::read(path);
+        QVERIFY(list);
+        const auto& servers = list->at("servers").as<nbt::tag_list>();
+        QCOMPARE(servers.size(), size_t(2));
+        QCOMPARE(QString::fromStdString(servers[0].as<nbt::tag_compound>().at("name").as<nbt::tag_string>().get()),
+                 QString("Example Server"));
+        QCOMPARE(QString::fromStdString(servers[1].as<nbt::tag_compound>().at("ip").as<nbt::tag_string>().get()),
+                 QString("other.example.id:25566"));
     }
 };
 QTEST_GUILESS_MAIN(SharePackTest)

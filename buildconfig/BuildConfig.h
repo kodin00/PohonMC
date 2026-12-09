@@ -129,6 +129,11 @@ class Config {
     QString NEWS_OPEN_URL;
 
     /**
+     * Base URL of the share code service; requests go to <base>/api/v1/share-codes.
+     */
+    QString SHARE_CODES_BASE_URL;
+
+    /**
      * URL that gets opened when the user clicks 'Launcher Help'
      */
     QString WIKI_URL;

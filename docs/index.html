@@ -72,18 +72,20 @@
           <ol class="steps">
             <li>Set up an instance with the Minecraft version, loader, and mods you want to share.</li>
             <li>Select the instance and choose <strong>Export → Share Modpack</strong>. Mark the mods and dependencies players need to join your server as <strong>Required</strong>.</li>
-            <li>Choose <strong>Copy Share Code</strong> and send the complete code to your friends.</li>
+            <li>Choose <strong>Create Share Code</strong>. The launcher stores the pack list with the PohonMC share code service and copies a short code such as <code>PM-ABCD-EFGH-JKMN</code>. Send it to your friends.</li>
           </ol>
-          <p>The code carries the exact game and loader versions and references to the mod files. Each launcher fetches the files from their original providers.</p>
+          <p>The code points to the exact game and loader versions and to the mod files, and works for 7 days. Each launcher fetches the files from their original providers.</p>
+          <p>Sharing to a Pohon Craft server installs Modrinth mods only. CurseForge mods must be uploaded to the server by hand; the share window marks each of them <strong>not installed on Pohon Craft server</strong>.</p>
         </section>
 
         <section id="join">
           <h2>Install from a code</h2>
           <ol class="steps">
-            <li>Open <strong>Add Instance → Share Code</strong>, paste the code, and choose <strong>Preview Modpack</strong>.</li>
+            <li>Open <strong>Add Instance → Share Code</strong>, paste the <code>PM-</code> code, and choose <strong>Preview Modpack</strong>. Case, spaces, and line breaks in the code do not matter. Long <code>POHON1:</code> codes from older launchers still open.</li>
             <li>Check the Minecraft version, loader, and listed mods. Turn on <strong>Show only server-required mods</strong> to see the ones the author marked.</li>
             <li>Choose <strong>Install All Mods</strong> to recreate the pack, or <strong>Install Server-Required Mods Only</strong> to install and enable the marked mods.</li>
           </ol>
+          <p>If the code came from a Pohon Craft server, the preview shows the server address and the launcher adds the server to the new instance’s <strong>Multiplayer</strong> list. Mods that run only on a server are shown as <strong>server only, not installed</strong> and are skipped.</p>
         </section>
 
         <section id="troubleshooting">
@@ -95,6 +97,10 @@
           <details>
             <summary>The required-only preview is empty</summary>
             <p>Ask the pack author to mark the mods and dependencies their server requires, then copy a new code. You can also install the full pack.</p>
+          </details>
+          <details>
+            <summary>The code is unknown or expired</summary>
+            <p>Codes made by the launcher work for 7 days. Ask the pack author to choose <strong>Create Share Code</strong> again and send the new code.</p>
           </details>
           <p>Still stuck? <a href="https://github.com/kodin00/PohonMC/issues">Report an issue on GitHub <span aria-hidden="true">↗</span></a></p>
         </section>
