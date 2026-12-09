@@ -32,10 +32,16 @@ Binary pada build ini menyertakan informasi debug, sehingga ukuran berkasnya leb
 
 1. Buat instance Minecraft dan tambahkan mod yang kamu inginkan.
 2. Pilih instance tersebut, lalu buka **Export → Share Modpack**. Tandai mod yang wajib dimiliki pemain untuk masuk ke servermu sebagai **Required**, termasuk dependensi wajibnya. Kamu juga bisa mengelompokkan mod yang dipilih lewat **Edit → Mods → Server Mods**. Kolom **Server Requirement** di daftar mod menunjukkan mod mana yang ditandai Required atau Optional. Urutkan berdasarkan kolom itu supaya mod yang wajib untuk server muncul paling atas.
-3. Klik **Copy Share Code** dan kirim kodenya ke pemain lain. Kode itu memuat versi Minecraft yang persis sama, mod loader beserta versinya, dan daftar berkas mod. Tiap launcher mengunduh berkasnya langsung dari penyedia aslinya.
-4. Di launcher penerima, buka **Add Instance → Share Code**, tempel kodenya, lalu klik **Preview Modpack**. Pakai **Show only server-required mods** untuk menyaring pratinjau. Pilih **Install All Mods** atau **Install Server-Required Mods Only**. Pemasangan khusus mod wajib akan mengaktifkan mod yang dipilih, termasuk mod yang dinonaktifkan pembuatnya di komputernya sendiri.
+3. Klik **Create Share Code**. Launcher menyimpan daftar modpack di layanan share code PohonMC dan menampilkan kode pendek seperti `PM-ABCD-EFGH-JKMN`, yang langsung tersalin ke clipboard. Kirim kode itu ke pemain lain. Kode berlaku 7 hari; setelah itu buat kode baru. Kode itu merujuk ke versi Minecraft yang persis sama, mod loader beserta versinya, dan daftar berkas mod. Tiap launcher mengunduh berkasnya langsung dari penyedia aslinya.
+4. Di launcher penerima, buka **Add Instance → Share Code**, tempel kodenya, lalu klik **Preview Modpack**. Huruf besar atau kecil, spasi, dan baris baru di dalam kode tidak masalah. Kode `POHON1:` yang panjang dari versi lama tetap bisa dibuka. Pakai **Show only server-required mods** untuk menyaring pratinjau. Pilih **Install All Mods** atau **Install Server-Required Mods Only**. Pemasangan khusus mod wajib akan mengaktifkan mod yang dipilih, termasuk mod yang dinonaktifkan pembuatnya di komputernya sendiri.
 
 PohonMC mengunduh berkas Modrinth dan CurseForge yang didukung secara otomatis. Berkas yang tidak punya sumber unduhan yang didukung tetap tercantum di share code dan tampil sebagai **Missing** di launcher penerima. Kirim berkas itu secara terpisah supaya pemain lain bisa menaruhnya di folder Mods milik instance tersebut.
+
+Mod yang hanya jalan di server (tidak didukung di sisi klien) tampil sebagai **server only, not installed** dan tidak dipasang di launcher penerima.
+
+Kalau kode itu dibuat oleh server Pohon Craft, pratinjau juga menampilkan alamat servernya. Launcher menambahkan server itu ke daftar **Multiplayer** milik instance baru, jadi pemain tinggal bergabung.
+
+Membagikan modpack ke server Pohon Craft hanya memasang mod dari Modrinth. Mod dari CurseForge harus diunggah sendiri ke server. Di jendela Share Modpack dan di pratinjau, tiap mod CurseForge diberi tanda **not installed on Pohon Craft server**.
 
 ## Build dari Kode Sumber
 
