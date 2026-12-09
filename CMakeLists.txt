@@ -176,6 +176,7 @@ endif()
 
 ######## Set URLs ########
 set(Launcher_NEWS_RSS_URL "https://kodin00.github.io/PohonMC/feed/feed.xml" CACHE STRING "URL to fetch the launcher's news Atom feed from.")
+set(Launcher_SHARE_CODES_BASE_URL "https://pohonmc.labcoding.dev" CACHE STRING "Base URL of the share code service (without a trailing slash).")
 set(Launcher_NEWS_OPEN_URL "https://github.com/kodin00/PohonMC/releases" CACHE STRING "URL that gets opened when the user clicks 'More News'")
 set(Launcher_WIKI_URL "https://prismlauncher.org/wiki/" CACHE STRING "URL that gets opened when the user clicks 'Launcher Help'")
 set(Launcher_HELP_URL "https://prismlauncher.org/wiki/help-pages/%1" CACHE STRING "URL (with arg %1 to be substituted with page-id) that gets opened when the user requests help in a dialog window")
