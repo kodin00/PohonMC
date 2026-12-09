@@ -168,7 +168,8 @@ bool SharePack::validate(const QJsonObject& obj, QString* error)
     if (files.size() > 5000)
         return fail(error, QObject::tr("Too many mods in share code."));
     QSet<QString> paths;
-    const QRegularExpression sha512(QStringLiteral("^[a-fA-F0-9]{128}$"));
+    // SPEC section 3: hashes are lower case hex.
+    const QRegularExpression sha512(QStringLiteral("^[a-f0-9]{128}$"));
     for (const auto& v : files) {
         if (!v.isObject())
             return fail(error, QObject::tr("Invalid mod entry."));

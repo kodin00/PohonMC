@@ -285,6 +285,10 @@ class SharePackTest : public QObject {
         files[0] = file;
         m["files"] = files;
         QVERIFY(!SharePack::validate(m));
+        file["hashes"] = QJsonObject{ { "sha512", QString(128, 'A') } };
+        files[0] = file;
+        m["files"] = files;
+        QVERIFY(!SharePack::validate(m));
     }
     void fixturesMatchExpectations()
     {
