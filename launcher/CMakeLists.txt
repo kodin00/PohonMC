@@ -334,6 +334,8 @@ set(MINECRAFT_SOURCES
     minecraft/World.cpp
     minecraft/WorldList.h
     minecraft/WorldList.cpp
+    minecraft/ServersDat.h
+    minecraft/ServersDat.cpp
 
     minecraft/mod/MetadataHandler.h
     minecraft/mod/Mod.h
