@@ -20,6 +20,7 @@
 
 #include <QDebug>
 #include <QJsonValue>
+#include <QRegularExpression>
 #include <QTcpSocket>
 #include <utility>
 
@@ -32,6 +33,15 @@ constexpr int PING_INTERVAL_MS = 10 * 1000;
 //! The tunnel is considered dead after this long without a complete frame from the relay.
 constexpr int IDLE_TIMEOUT_MS = 30 * 1000;
 constexpr qsizetype MAX_WORK_CONNECTIONS = 64;
+//! Longest text from the relay that is logged or shown. Frames may carry up to 64 KiB.
+constexpr qsizetype MAX_DISPLAY_TEXT_LENGTH = 200;
+
+//! The address is shown to the user and copied to the clipboard, so only accept what a host name with an optional port can contain.
+bool isValidDomain(const QString& domain)
+{
+    static const QRegularExpression s_domainRegex(QStringLiteral("\\A[A-Za-z0-9._-]{1,253}(?::[0-9]{1,5})?\\z"));
+    return s_domainRegex.match(domain).hasMatch();
+}
 }  // namespace
 
 RelayTunnel::RelayTunnel(QString host, quint16 controlPort, QString token, quint16 lanPort, QString gameVersion, QObject* parent)
@@ -160,8 +170,8 @@ void RelayTunnel::handleWelcome(const QJsonObject& frame)
 
     const QString sessionId = frame.value("session_id").toString();
     const QString domain = frame.value("domain").toString();
-    if (sessionId.isEmpty() || domain.isEmpty()) {
-        shutdown(tr("Invalid data from the relay: welcome without session or domain"), true);
+    if (sessionId.isEmpty() || !isValidDomain(domain)) {
+        shutdown(tr("Invalid data from the relay: welcome without a valid session or domain"), true);
         return;
     }
 
@@ -175,8 +185,8 @@ void RelayTunnel::handleWelcome(const QJsonObject& frame)
 
 void RelayTunnel::handleError(const QJsonObject& frame)
 {
-    const QString code = frame.value("code").toString();
-    const QString message = frame.value("message").toString();
+    const QString code = displayText(frame.value("code").toString());
+    const QString message = displayText(frame.value("message").toString());
     emit errorOccurred(code, message);
     shutdown(tr("The relay reported an error: %1").arg(message.isEmpty() ? code : message), true);
 }
@@ -187,13 +197,16 @@ void RelayTunnel::handleIncoming(const QJsonObject& frame)
         return;
 
     const QString connectionId = frame.value("conn_id").toString();
-    const QString remoteAddress = frame.value("remote_addr").toString();
+    const QString remoteAddress = displayText(frame.value("remote_addr").toString());
     if (connectionId.isEmpty())
         return;
 
     if (m_workConnections.size() >= MAX_WORK_CONNECTIONS) {
-        // The relay drops the player once the accept timeout passes.
-        qWarning() << "PohonRelay: too many player connections, ignoring a player from" << remoteAddress;
+        // The relay drops the player once the accept timeout passes. Warn once, so a flood cannot fill the log.
+        if (!m_reportedConnectionLimit) {
+            m_reportedConnectionLimit = true;
+            qWarning() << "PohonRelay: too many player connections, ignoring further players";
+        }
         return;
     }
 
@@ -210,6 +223,20 @@ void RelayTunnel::sendFrame(const QJsonObject& frame)
     if (m_socket->state() != QAbstractSocket::ConnectedState)
         return;
     m_socket->write(RelayProtocol::encodeFrame(frame));
+}
+
+QString RelayTunnel::displayText(QString text) const
+{
+    if (!m_token.isEmpty())
+        text.replace(m_token, QStringLiteral("***"));
+    for (auto& character : text) {
+        if (!character.isPrint() && !character.isSurrogate())
+            character = QLatin1Char(' ');
+    }
+    text = text.simplified();
+    if (text.size() > MAX_DISPLAY_TEXT_LENGTH)
+        text = text.left(MAX_DISPLAY_TEXT_LENGTH) + QStringLiteral("...");
+    return text;
 }
 
 void RelayTunnel::shutdown(const QString& reason, bool notify)

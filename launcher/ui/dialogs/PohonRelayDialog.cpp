@@ -67,6 +67,8 @@ PohonRelayDialog::PohonRelayDialog(const QString& instanceId, QWidget* parent) :
 
     m_statusLabel = new QLabel(this);
     m_statusLabel->setWordWrap(true);
+    // The close reason can contain text from the relay; never interpret it as HTML.
+    m_statusLabel->setTextFormat(Qt::PlainText);
     layout->addWidget(m_statusLabel);
 
     m_domainEdit = new QLineEdit(this);

@@ -73,6 +73,8 @@ class RelayTunnel : public QObject {
     void handleError(const QJsonObject& frame);
     void handleIncoming(const QJsonObject& frame);
     void sendFrame(const QJsonObject& frame);
+    //! Makes text sent by the relay safe to log and show: one short line, without our token.
+    QString displayText(QString text) const;
 
     //! Tears everything down; emits closed(reason) if `notify` is set.
     void shutdown(const QString& reason, bool notify);
@@ -93,4 +95,5 @@ class RelayTunnel : public QObject {
     QString m_sessionId;
     QString m_domain;
     QSet<RelayWorkConnection*> m_workConnections;
+    bool m_reportedConnectionLimit = false;
 };

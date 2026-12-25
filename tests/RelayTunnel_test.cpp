@@ -328,6 +328,52 @@ class RelayTunnelTest : public QObject {
         QVERIFY(!tunnel.isActive());
     }
 
+    void errorTextIsMadeSafeToLog()
+    {
+        FakeRelay relay;
+        relay.helloReply = { { "type", "error" },
+                             { "code", "bad_token" },
+                             { "message", "Unknown token s3cret\n[12:34:56] [Server thread/INFO]:\x1b[31m fake " + QString(5000, 'x') } };
+        RelayTunnel tunnel("127.0.0.1", relay.port(), "s3cret", 25565, "1.21.11");
+        QSignalSpy errorSpy(&tunnel, &RelayTunnel::errorOccurred);
+        QSignalSpy closedSpy(&tunnel, &RelayTunnel::closed);
+        tunnel.start();
+
+        QTRY_COMPARE_WITH_TIMEOUT(closedSpy.count(), 1, 5000);
+        QCOMPARE(errorSpy.count(), 1);
+        for (const QString& text : { errorSpy.first().at(1).toString(), closedSpy.first().first().toString() }) {
+            QVERIFY(text.contains("Unknown token *** [12:34:56]"));
+            QVERIFY(!text.contains("s3cret"));
+            QVERIFY(!text.contains('\n'));
+            QVERIFY(!text.contains(QChar(0x1b)));
+            QVERIFY(text.size() < 300);
+        }
+    }
+
+    void invalidDomainClosesTunnel_data()
+    {
+        QTest::addColumn<QString>("domain");
+        QTest::newRow("empty") << "";
+        QTest::newRow("newline") << "a.example.com\nb";
+        QTest::newRow("trailing newline") << "a.example.com\n";
+        QTest::newRow("html") << "<img src=x>";
+        QTest::newRow("too long") << QString(300, 'a');
+    }
+
+    void invalidDomainClosesTunnel()
+    {
+        QFETCH(QString, domain);
+        FakeRelay relay;
+        relay.helloReply = { { "type", "welcome" }, { "session_id", SESSION_ID }, { "domain", domain } };
+        RelayTunnel tunnel("127.0.0.1", relay.port(), "tok", 25565, "1.21.11");
+        QSignalSpy domainSpy(&tunnel, &RelayTunnel::domainAssigned);
+        QSignalSpy closedSpy(&tunnel, &RelayTunnel::closed);
+        tunnel.start();
+
+        QTRY_COMPARE_WITH_TIMEOUT(closedSpy.count(), 1, 5000);
+        QCOMPARE(domainSpy.count(), 0);
+    }
+
     void controlCloseEmitsClosedOnce()
     {
         FakeRelay relay;
