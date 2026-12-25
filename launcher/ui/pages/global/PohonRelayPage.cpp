@@ -59,6 +59,10 @@ PohonRelayPage::PohonRelayPage(QWidget* parent) : QWidget(parent)
     m_tokenLabel->setBuddy(m_tokenEdit);
     form->addRow(m_tokenLabel, m_tokenEdit);
 
+    m_tokenWarningLabel = new QLabel(this);
+    m_tokenWarningLabel->setWordWrap(true);
+    form->addRow(QString(), m_tokenWarningLabel);
+
     layout->addLayout(form);
     layout->addStretch();
 
@@ -108,4 +112,7 @@ void PohonRelayPage::retranslate()
     m_hostLabel->setText(tr("Relay host:"));
     m_portLabel->setText(tr("Control port:"));
     m_tokenLabel->setText(tr("Token (optional):"));
+    m_tokenWarningLabel->setText(
+        tr("Warning: the connection to the relay is not encrypted. The token is sent as plain text and can be read "
+           "on the way, so do not use a password that you use anywhere else."));
 }

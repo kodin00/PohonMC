@@ -51,4 +51,5 @@ class PohonRelayPage : public QWidget, public BasePage {
     QSpinBox* m_portSpinBox;
     QLabel* m_tokenLabel;
     QLineEdit* m_tokenEdit;
+    QLabel* m_tokenWarningLabel;
 };
