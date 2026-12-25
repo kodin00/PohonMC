@@ -160,6 +160,7 @@ set(RELAY_SOURCES
     relay/RelayManager.h
     relay/RelaySession.cpp
     relay/RelaySession.h
+    relay/RelaySettings.h
     relay/RelayTunnel.cpp
     relay/RelayTunnel.h
     relay/RelayWorkConnection.cpp

@@ -78,3 +78,6 @@ ecm_add_test(RelayLogMatch_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION
 
 ecm_add_test(RelayTunnel_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME RelayTunnel)
+
+ecm_add_test(RelaySettings_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME RelaySettings)

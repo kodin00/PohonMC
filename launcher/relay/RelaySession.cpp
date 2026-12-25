@@ -23,16 +23,13 @@
 #include "Application.h"
 #include "BaseInstance.h"
 #include "RelayLogMatcher.h"
+#include "RelaySettings.h"
 #include "RelayTunnel.h"
 #include "launch/LaunchTask.h"
 #include "launch/LogModel.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "settings/SettingsObject.h"
-
-namespace {
-constexpr int DEFAULT_CONTROL_PORT = 25575;
-}
 
 RelaySession::RelaySession(BaseInstance* instance, LaunchTask* task, QObject* parent)
     : QObject(parent), m_task(task), m_instanceId(instance->id()), m_instanceName(instance->name())
@@ -105,7 +102,7 @@ void RelaySession::startTunnel(quint16 lanPort)
     bool portOk = false;
     int controlPort = settings->get("PohonRelayControlPort").toInt(&portOk);
     if (!portOk || controlPort < 1 || controlPort > 65535)
-        controlPort = DEFAULT_CONTROL_PORT;
+        controlPort = RelaySettings::DEFAULT_CONTROL_PORT;
     const QString token = settings->get("PohonRelayToken").toString();
 
     if (auto* previous = std::exchange(m_tunnel, nullptr))

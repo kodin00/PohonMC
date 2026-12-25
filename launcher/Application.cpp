@@ -125,6 +125,7 @@
 #include "tools/MCEditTool.h"
 
 #include "relay/RelayManager.h"
+#include "relay/RelaySettings.h"
 
 #include "settings/INISettingsObject.h"
 #include "settings/Setting.h"
@@ -760,10 +761,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting({ "ProxyPass", "ProxyPassword" }, "");
 
         // PohonRelay
-        m_settings->registerSetting("PohonRelayEnabled", true);
-        m_settings->registerSetting("PohonRelayHost", BuildConfig.POHON_RELAY_HOST);
-        m_settings->registerSetting("PohonRelayControlPort", 25575);
-        m_settings->registerSetting("PohonRelayToken", "");
+        RelaySettings::registerSettings(*m_settings, BuildConfig.POHON_RELAY_HOST);
 
         // Memory
         m_settings->registerSetting({ "MinMemAlloc", "MinMemoryAlloc" }, 512);
