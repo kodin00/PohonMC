@@ -203,7 +203,10 @@
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
             },
-            "configurePreset": "windows_mingw"
+            "configurePreset": "windows_mingw",
+            "environment": {
+                "QT_FORCE_STDERR_LOGGING": "1"
+            }
         },
         {
             "name": "windows_msvc",
@@ -216,7 +219,10 @@
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
             },
-            "configurePreset": "windows_msvc"
+            "configurePreset": "windows_msvc",
+            "environment": {
+                "QT_FORCE_STDERR_LOGGING": "1"
+            }
         }
     ]
 }

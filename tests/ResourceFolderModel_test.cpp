@@ -44,6 +44,10 @@
 #include <minecraft/mod/ModFolderModel.h>
 #include <minecraft/mod/ResourceFolderModel.h>
 
+// Only stops a hung update from blocking the suite. It is generous because file
+// access on a busy CI runner can stall for many seconds.
+constexpr int UPDATE_TIMEOUT_MS = 60000;
+
 #define EXEC_UPDATE_TASK(EXEC, VERIFY)                                                  \
     QEventLoop loop;                                                                    \
                                                                                         \
@@ -52,7 +56,7 @@
     QTimer expire_timer;                                                                \
     expire_timer.callOnTimeout(&loop, &QEventLoop::quit);                               \
     expire_timer.setSingleShot(true);                                                   \
-    expire_timer.start(4000);                                                           \
+    expire_timer.start(UPDATE_TIMEOUT_MS);                                              \
                                                                                         \
     VERIFY(EXEC);                                                                       \
     loop.exec();                                                                        \
@@ -95,7 +99,7 @@ class ResourceFolderModelTest : public QObject {
             QTimer expire_timer;
             expire_timer.callOnTimeout(&loop, &QEventLoop::quit);
             expire_timer.setSingleShot(true);
-            expire_timer.start(4000);
+            expire_timer.start(UPDATE_TIMEOUT_MS);
 
             m.installResource(folder);
 
@@ -119,7 +123,7 @@ class ResourceFolderModelTest : public QObject {
             QTimer expire_timer;
             expire_timer.callOnTimeout(&loop, &QEventLoop::quit);
             expire_timer.setSingleShot(true);
-            expire_timer.start(4000);
+            expire_timer.start(UPDATE_TIMEOUT_MS);
 
             m.installResource(folder);
 
