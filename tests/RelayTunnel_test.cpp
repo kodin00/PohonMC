@@ -260,6 +260,9 @@ class RelayTunnelTest : public QObject {
 
     void relayDataBeforeLocalConnectIsDelivered()
     {
+#ifdef Q_OS_MACOS
+        QSKIP("macOS resets connections at once when the accept queue is full, so they cannot be kept pending");
+#endif
         // Keep the launcher's connection to the LAN server pending: the server never accepts, and enough
         // dummy clients fill its accept queue, so the kernel drops further SYNs until the queue is drained.
         // The relay sends its bytes and closes meanwhile, so the work connection has to hold on to them.
