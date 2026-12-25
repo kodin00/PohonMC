@@ -37,12 +37,28 @@ class RelayLogMatchTest : public QObject {
             << "[12:34:56] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer]: Started serving on 12345" << 12345;
         QTest::newRow("trailing newline") << "[12:34:56] [Server thread/INFO]: Started serving on 12345\r\n" << 12345;
         QTest::newRow("ansi wrapped") << "\x1b[32m[12:34:56] [Server thread/INFO]: Started serving on 12345\x1b[0m" << 12345;
+        QTest::newRow("button") << "[12:34:56] [Render thread/INFO]: Started serving on 12345" << 12345;
+        QTest::newRow("button, forge")
+            << "[02Dec2026 12:34:56.789] [Render thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Started serving on 12345"
+            << 12345;
+        QTest::newRow("button, 26.2") << "[12:34:56] [Render thread/INFO]: Published LAN server on port 12345" << 12345;
+        QTest::newRow("command, 26.2") << "[12:34:56] [Server thread/INFO]: Published LAN server on port 12345" << 12345;
+        QTest::newRow("button, 1.12") << "[12:34:56] [Client thread/INFO]: Started on 12345" << 12345;
+        QTest::newRow("button, 1.12 forge")
+            << "[12:34:56] [Client thread/INFO] [net.minecraft.server.integrated.IntegratedServer]: Started on 12345" << 12345;
+        QTest::newRow("generic text on render thread") << "[12:34:56] [Render thread/INFO]: Started on 12345" << 0;
+        QTest::newRow("other thread") << "[12:34:56] [Worker-Main-1/INFO]: Started serving on 12345" << 0;
         QTest::newRow("port 1") << "[12:34:56] [Server thread/INFO]: Started serving on 1" << 1;
         QTest::newRow("port 65535") << "[12:34:56] [Server thread/INFO]: Started serving on 65535" << 65535;
         QTest::newRow("port 0") << "[12:34:56] [Server thread/INFO]: Started serving on 0" << 0;
         QTest::newRow("port 65536") << "[12:34:56] [Server thread/INFO]: Started serving on 65536" << 0;
         QTest::newRow("port too many digits") << "[12:34:56] [Server thread/INFO]: Started serving on 123456" << 0;
         QTest::newRow("chat spoof") << "[12:34:56] [Render thread/INFO]: [CHAT] Started serving on 12345" << 0;
+        QTest::newRow("chat spoof, 26.2") << "[12:34:56] [Render thread/INFO]: [CHAT] Published LAN server on port 12345" << 0;
+        QTest::newRow("chat spoof, 1.12") << "[12:34:56] [Client thread/INFO]: [CHAT] Started on 12345" << 0;
+        QTest::newRow("chat spoof, forge") << "[02Dec2026 12:34:56.789] [Render thread/INFO] "
+                                              "[net.minecraft.client.gui.components.ChatComponent/]: [CHAT] Started serving on 12345"
+                                           << 0;
         QTest::newRow("chat spoof on server thread") << "[12:34:56] [Server thread/INFO]: <Player> Started serving on 12345" << 0;
         QTest::newRow("unrelated") << "[12:34:56] [Server thread/INFO]: Done (1.2s)!" << 0;
     }
@@ -73,6 +89,11 @@ class RelayLogMatchTest : public QObject {
                                          << true;
         QTest::newRow("ansi wrapped") << "\x1b[33m[12:34:56] [Server thread/INFO]: Stopping server\x1b[m" << true;
         QTest::newRow("chat spoof") << "[12:34:56] [Render thread/INFO]: [CHAT] Stopping server" << false;
+        QTest::newRow("unpublished") << "[12:34:56] [Render thread/INFO]: Unpublishing integrated server (was on port 12345)" << true;
+        QTest::newRow("unpublished by command")
+            << "[12:34:56] [Server thread/INFO]: Unpublishing integrated server (was on port 12345)" << true;
+        QTest::newRow("unpublish chat spoof")
+            << "[12:34:56] [Render thread/INFO]: [CHAT] Unpublishing integrated server (was on port 12345)" << false;
         QTest::newRow("prefix only") << "[12:34:56] [Server thread/INFO]: Stopping server now" << false;
         QTest::newRow("unrelated") << "[12:34:56] [Server thread/INFO]: Started serving on 12345" << false;
     }
@@ -81,7 +102,7 @@ class RelayLogMatchTest : public QObject {
     {
         QFETCH(QString, line);
         QFETCH(bool, matches);
-        QCOMPARE(RelayLogMatcher::isServerStoppingLine(line), matches);
+        QCOMPARE(RelayLogMatcher::isLanStoppedLine(line), matches);
     }
 };
 

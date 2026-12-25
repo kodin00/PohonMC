@@ -70,7 +70,7 @@ void RelaySession::onLogLine(const QString& line, [[maybe_unused]] MessageLevel 
 
     if (const auto lanPort = RelayLogMatcher::parseLanStartedPort(line)) {
         startTunnel(*lanPort);
-    } else if (RelayLogMatcher::isServerStoppingLine(line)) {
+    } else if (RelayLogMatcher::isLanStoppedLine(line)) {
         stopTunnel(tr("The LAN world was closed"));
     }
 }
