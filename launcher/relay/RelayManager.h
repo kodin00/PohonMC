@@ -44,6 +44,9 @@ class RelayManager : public QObject {
     //! Stops the tunnel of the given instance, if one is open.
     void stopTunnel(const QString& instanceId);
 
+    //! Stops every open tunnel, e.g. when PohonRelay is turned off in the settings.
+    void stopAllTunnels(const QString& reason);
+
    signals:
     void tunnelDomainAssigned(QString instanceId, QString instanceName, QString domain);
     void tunnelClosed(QString instanceId, QString reason);

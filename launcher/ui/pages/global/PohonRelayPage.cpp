@@ -107,7 +107,7 @@ void PohonRelayPage::retranslate()
            "without port forwarding or mods. When you click \"Open to LAN\" in game, the launcher connects to the relay "
            "and shows the public address that other players can join with vanilla Minecraft.\n\n"
            "PohonRelay is off by default. To use it, check the box below and enter the address of your relay. "
-           "The change applies the next time you open a world to LAN."));
+           "The change applies the next time you open a world to LAN. Turning it off closes any open tunnel."));
     m_enabledCheckBox->setText(tr("Share LAN worlds through the relay"));
     m_hostLabel->setText(tr("Relay host:"));
     m_portLabel->setText(tr("Control port:"));

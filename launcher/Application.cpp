@@ -1080,6 +1080,11 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_relayManager = std::make_unique<RelayManager>();
         connect(m_relayManager.get(), &RelayManager::tunnelDomainAssigned, this, &PohonRelayDialog::showTunnel);
         connect(m_relayManager.get(), &RelayManager::tunnelClosed, this, &PohonRelayDialog::markTunnelClosed);
+        connect(m_settings->getSetting("PohonRelayEnabled").get(), &Setting::SettingChanged, m_relayManager.get(),
+                [this](const Setting&, const QVariant& enabled) {
+                    if (!enabled.toBool())
+                        m_relayManager->stopAllTunnels(tr("PohonRelay was turned off"));
+                });
     }
 
 #ifdef Q_OS_MACOS

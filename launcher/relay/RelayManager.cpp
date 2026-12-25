@@ -65,3 +65,10 @@ void RelayManager::stopTunnel(const QString& instanceId)
     if (auto* session = m_sessions.value(instanceId))
         session->stopTunnel(tr("Stopped by the user"));
 }
+
+void RelayManager::stopAllTunnels(const QString& reason)
+{
+    const auto sessions = m_sessions;
+    for (auto* session : sessions)
+        session->stopTunnel(reason);
+}
