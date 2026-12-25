@@ -39,6 +39,7 @@ on:
       - "launcher/**"
       - "libraries/**"
       - "program_info/**"
+      - "server/share-codes/fixtures/**"
       - "tests/**"
 
       # Files

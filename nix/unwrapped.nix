@@ -59,6 +59,8 @@ stdenv.mkDerivation {
       ../launcher
       ../libraries
       ../program_info
+      # Read by tests/SharePack_test.cpp
+      ../server/share-codes/fixtures
       ../tests
     ];
   };
