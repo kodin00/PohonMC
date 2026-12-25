@@ -13,10 +13,20 @@ on:
       - "*"
     paths:
       # File types
+      - "**.c"
+      - "**.cc"
       - "**.cpp"
       - "**.h"
+      - "**.hh"
+      - "**.hpp"
       - "**.java"
+      - "**.md"
       - "**.ui"
+
+      # Formatting check configuration
+      - ".clang-format"
+      - ".markdownlint.yaml"
+      - ".markdownlintignore"
 
       # Build files
       - "**.nix"
@@ -33,7 +43,6 @@ on:
 
       # Files
       - "CMakeLists.txt"
-      - "COPYING.md"
 
       # Workflows
       - ".github/workflows/nix.yml"

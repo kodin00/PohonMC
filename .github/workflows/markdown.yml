@@ -1,0 +1,41 @@
+name: Markdown
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The flake's formatting check also runs markdownlint, but Nix does not run on PRs.
+on:
+  pull_request:
+    paths:
+      - "**.md"
+      - ".markdownlint.yaml"
+      - ".markdownlintignore"
+      - ".github/workflows/markdown.yml"
+
+permissions: {}
+
+jobs:
+  markdownlint:
+    name: Lint Markdown
+
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Keep the version in step with the nixpkgs revision in flake.lock
+      - name: Run markdownlint
+        run: npx --yes markdownlint-cli@0.48.0 --dot .
