@@ -69,7 +69,7 @@ Tests are QtTest executables in `tests/` (`*_test.cpp`, fixtures in `tests/testd
 | `tests/` | Unit tests (see above). |
 | `docs/` | GitHub Pages site deployed by `.github/workflows/pages.yml`. `docs/feed/feed.xml` is the Atom feed the launcher's news bar reads (`Launcher_NEWS_RSS_URL`). |
 | `nix/`, `flake.nix` | Nix packaging. |
-| `.github/workflows/` | CI: `build.yml` (main build; runs ctest on Linux and macOS), `clang-format.yml` (changed lines only), `clang-tidy.yml`, `markdown.yml` (markdownlint on PRs), `container.yml`, `nix.yml`, `pages.yml`, `release.yml`. Third-party actions are pinned to commit SHAs with the tag in a trailing comment. |
+| `.github/workflows/` | CI: `build.yml` (main build; runs ctest on Linux and macOS), `clang-format.yml` (changed lines only), `clang-tidy.yml`, `markdown.yml` (markdownlint on PRs), `share-codes.yml` (Worker tests), `container.yml`, `nix.yml`, `pages.yml`, `release.yml`. Third-party actions are pinned to commit SHAs with the tag in a trailing comment. |
 
 ## Fork-specific facts
 
