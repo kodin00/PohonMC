@@ -31,7 +31,7 @@
 namespace {
 const QString SESSION_ID = QStringLiteral("0123456789abcdef0123456789abcdef");
 const QString CONN_ID = QStringLiteral("fedcba9876543210fedcba9876543210");
-const QString DOMAIN = QStringLiteral("brave-otter-4821.mc.example.com");
+const QString RELAY_DOMAIN = QStringLiteral("brave-otter-4821.mc.example.com");
 
 //! One accepted socket of the fake relay. Parses the first frame, then keeps the remaining bytes raw.
 struct FakeConnection {
@@ -112,7 +112,7 @@ class FakeRelay : public QObject {
         const QString type = connection->firstFrame.value("type").toString();
         if (type == "hello") {
             sendFrame(connection, helloReply.isEmpty()
-                                      ? QJsonObject{ { "type", "welcome" }, { "session_id", SESSION_ID }, { "domain", DOMAIN } }
+                                      ? QJsonObject{ { "type", "welcome" }, { "session_id", SESSION_ID }, { "domain", RELAY_DOMAIN } }
                                       : helloReply);
         } else if (type == "accept" && !workGreeting.isEmpty()) {
             connection->socket->write(workGreeting);
@@ -171,8 +171,8 @@ class RelayTunnelTest : public QObject {
         QVERIFY(tunnel.isActive());
 
         QTRY_COMPARE_WITH_TIMEOUT(domainSpy.count(), 1, 5000);
-        QCOMPARE(domainSpy.first().first().toString(), DOMAIN);
-        QCOMPARE(tunnel.domain(), DOMAIN);
+        QCOMPARE(domainSpy.first().first().toString(), RELAY_DOMAIN);
+        QCOMPARE(tunnel.domain(), RELAY_DOMAIN);
 
         auto* control = relay.controlConnection();
         QVERIFY(control);
