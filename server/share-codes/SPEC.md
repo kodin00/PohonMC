@@ -15,7 +15,7 @@ The one contract between the PohonMC launcher, the share code Worker and Pohon C
 Base: `https://pohonmc.labcoding.dev/api/v1/share-codes`. All bodies JSON (`application/json`), max 4 MiB. Errors: `{ "error": "<text>" }`.
 
 | Request | Auth | Response |
-|---|---|---|
+| --- | --- | --- |
 | `POST /api/v1/share-codes` with a manifest | none | `201 { code, expiresAt }`, `Location`. Snapshot code. |
 | `POST /api/v1/share-codes?kind=server` with a manifest | `Authorization: Bearer <service token>` | `201 { code, expiresAt: null, writeSecret }`. Server code. `writeSecret` is shown once; the Worker keeps only its SHA-256. |
 | `GET /api/v1/share-codes/{code}` | none | `200` manifest exactly as stored, or `404` (unknown, expired, deleted). |
@@ -56,6 +56,7 @@ Same shape as Modrinth's `modrinth.index.json`, with PohonMC extensions.
 ```
 
 Top level:
+
 - `formatVersion`: `1` or `2`. Writers make `2`.
 - `game`: `"minecraft"`.
 - `name`: text, 1 to 256 characters, no control characters.
@@ -65,6 +66,7 @@ Top level:
 - `files`: at most 5000.
 
 Each file:
+
 - `path`: `mods/<filename>`, extension `.jar`, `.zip`, `.litemod` or `.nilmod`, optional `.disabled`; no `..`, no leading dot, no Windows reserved names, no `<>:"/\|?*!` or control characters; unique case-insensitively.
 - Downloadable file: `hashes.sha512` (128 hex) and `downloads` with exactly one https URL on `cdn.modrinth.com`, `edge.forgecdn.net`, `mediafilez.forgecdn.net` or `media.forgecdn.net` (no port, userinfo or fragment). `.nilmod` cannot be downloadable.
 - Manual file: `pohonManualDownload: true` and no `downloads` or `hashes`. The receiver must get the jar elsewhere.
