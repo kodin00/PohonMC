@@ -251,6 +251,7 @@ bool LaunchTask::parseXmlLogs(QString const& line, MessageLevel level)
                            .arg(entry.logger)
                            .arg(entry.message);
             msg = censorPrivateInfo(msg);
+            emit logLineAdded(msg, entry.level);
             model->append(entry.level, msg);
         } else if (std::holds_alternative<LogParser::PlainText>(item)) {
             auto msg = std::get<LogParser::PlainText>(item).message;
@@ -261,6 +262,7 @@ bool LaunchTask::parseXmlLogs(QString const& line, MessageLevel level)
                 newLevel = LogParser::guessLevel(line, model->previousLevel());
 
             msg = censorPrivateInfo(msg);
+            emit logLineAdded(msg, newLevel);
 
             model->append(newLevel, msg);
         }
@@ -284,6 +286,7 @@ void LaunchTask::onLogLine(QString line, MessageLevel level)
 
     // censor private user info
     line = censorPrivateInfo(line);
+    emit logLineAdded(line, level);
 
     getLogModel()->append(level, line);
 }

@@ -53,6 +53,7 @@
 #include "ui/ToolTipFilter.h"
 #include "ui/ViewLogWindow.h"
 
+#include "ui/dialogs/PohonRelayDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/instanceview/AccessibleInstanceView.h"
 
@@ -65,6 +66,7 @@
 #include "ui/pages/global/LanguagePage.h"
 #include "ui/pages/global/LauncherPage.h"
 #include "ui/pages/global/MinecraftPage.h"
+#include "ui/pages/global/PohonRelayPage.h"
 #include "ui/pages/global/ProxyPage.h"
 
 #include "ui/setupwizard/AutoJavaWizardPage.h"
@@ -121,6 +123,9 @@
 #include "tools/JProfiler.h"
 #include "tools/JVisualVM.h"
 #include "tools/MCEditTool.h"
+
+#include "relay/RelayManager.h"
+#include "relay/RelaySettings.h"
 
 #include "settings/INISettingsObject.h"
 #include "settings/Setting.h"
@@ -755,6 +760,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting({ "ProxyUser", "ProxyUsername" }, "");
         m_settings->registerSetting({ "ProxyPass", "ProxyPassword" }, "");
 
+        // PohonRelay
+        RelaySettings::registerSettings(*m_settings, BuildConfig.POHON_RELAY_HOST);
+
         // Memory
         m_settings->registerSetting({ "MinMemAlloc", "MinMemoryAlloc" }, 512);
         m_settings->registerSetting({ "MaxMemAlloc", "MaxMemoryAlloc" }, SysInfo::defaultMaxJvmMem());
@@ -946,6 +954,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             m_globalSettingsProvider->addPage<APIPage>();
             m_globalSettingsProvider->addPage<ExternalToolsPage>();
             m_globalSettingsProvider->addPage<ProxyPage>();
+            m_globalSettingsProvider->addPage<PohonRelayPage>();
         }
 
         PixmapCache::setInstance(new PixmapCache(this));
@@ -1064,6 +1073,18 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     // Create the MCEdit thing... why is this here?
     {
         m_mcedit.reset(new MCEditTool(m_settings.get()));
+    }
+
+    // PohonRelay: tunnels for worlds opened to LAN, with a dialog that shows the public address
+    {
+        m_relayManager = std::make_unique<RelayManager>();
+        connect(m_relayManager.get(), &RelayManager::tunnelDomainAssigned, this, &PohonRelayDialog::showTunnel);
+        connect(m_relayManager.get(), &RelayManager::tunnelClosed, this, &PohonRelayDialog::markTunnelClosed);
+        connect(m_settings->getSetting("PohonRelayEnabled").get(), &Setting::SettingChanged, m_relayManager.get(),
+                [this](const Setting&, const QVariant& enabled) {
+                    if (!enabled.toBool())
+                        m_relayManager->stopAllTunnels(tr("PohonRelay was turned off"));
+                });
     }
 
 #ifdef Q_OS_MACOS

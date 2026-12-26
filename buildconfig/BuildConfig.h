@@ -173,6 +173,11 @@ class Config {
      */
     QString META_URL;
 
+    /**
+     * PohonRelay server host prefilled in the settings, empty if none. Does not turn PohonRelay on.
+     */
+    QString POHON_RELAY_HOST;
+
     QString GLFW_LIBRARY_NAME;
     QString OPENAL_LIBRARY_NAME;
 

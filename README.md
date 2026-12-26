@@ -43,6 +43,24 @@ Kalau kode itu dibuat oleh server Pohon Craft, pratinjau juga menampilkan alamat
 
 Membagikan modpack ke server Pohon Craft hanya memasang mod dari Modrinth. Mod dari CurseForge harus diunggah sendiri ke server. Di jendela Share Modpack dan di pratinjau, tiap mod CurseForge diberi tanda **not installed on Pohon Craft server**.
 
+## PohonRelay
+
+PohonRelay membagikan dunia yang kamu buka lewat **Open to LAN** ke internet melalui server relay milikmu sendiri. Tidak perlu mod dan tidak perlu port forwarding, dan pemain cukup memakai Minecraft vanilla.
+
+PohonRelay tidak aktif secara bawaan. Selama tidak diaktifkan, launcher tidak menyambung ke relay mana pun.
+
+1. Buka **Settings → PohonRelay**, centang **Share LAN worlds through the relay**, lalu isi **Relay host**, **Control port** (bawaan 25575), dan token jika relay-mu memintanya.
+2. Jalankan instance, buka dunia, lalu pilih **Open to LAN**. Launcher menyambung ke relay dan menampilkan alamat publik di sebuah jendela, yang bisa disalin dan dikirim ke pemain lain.
+3. Tunnel ditutup saat dunia ditutup, game berhenti, atau kamu menekan **Stop**.
+
+Server relay ada di [kodin00/PohonRelay](https://github.com/kodin00/PohonRelay).
+
+Batasan:
+
+- Alamat hanya tampil di launcher, bukan di chat game.
+- Semua pemain terlihat sebagai 127.0.0.1 oleh game, jadi IP ban tidak berfungsi.
+- Koneksi kontrol ke relay tidak terenkripsi, jadi token terkirim sebagai teks biasa.
+
 ## Build dari Kode Sumber
 
 Pasang dulu dependensi yang tercantum di [petunjuk build](https://prismlauncher.org/wiki/development/build-instructions) Prism Launcher, lalu gunakan Makefile di root repositori:
