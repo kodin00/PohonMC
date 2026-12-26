@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { clientGroup } from './limiter.mjs';
+import { describeError, log } from './log.mjs';
 import { digest, hasServiceToken, newWriteSecret } from './secrets.mjs';
-import { MAX_MANIFEST_BYTES, joinBytes } from './store.mjs';
 import { validateManifest } from './validate.mjs';
 
+export const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
 const SHARE_PATH = '/api/v1/share-codes';
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE_PATTERN = /^PM(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/;
@@ -17,27 +19,17 @@ function json(body, status = 200, headers = {}) {
     return Response.json(body, { status, headers: { ...JSON_HEADERS, ...headers } });
 }
 
+// The whole body, or null as soon as it exceeds the limit.
 async function readBody(body) {
-    const reader = body.getReader();
     const chunks = [];
     let size = 0;
-    try {
-        for (;;) {
-            const { value, done } = await reader.read();
-            if (done)
-                break;
-            size += value.byteLength;
-            if (size > MAX_MANIFEST_BYTES) {
-                await reader.cancel();
-                return null;
-            }
-            chunks.push(value);
-        }
-    } finally {
-        reader.releaseLock();
+    for await (const chunk of body) {
+        size += chunk.byteLength;
+        if (size > MAX_MANIFEST_BYTES)
+            return null;
+        chunks.push(chunk);
     }
-
-    return joinBytes(chunks, size);
+    return Buffer.concat(chunks, size);
 }
 
 function randomCode() {
@@ -76,7 +68,7 @@ function unauthorized() {
     return json({ error: 'A valid service token is required.' }, 401, { 'WWW-Authenticate': 'Bearer' });
 }
 
-async function createShare(request, env, authorized) {
+async function createShare(request, store, authorized) {
     const kind = new URL(request.url).searchParams.get('kind');
     if (kind !== null && kind !== 'server')
         return json({ error: 'Unknown kind.' }, 400);
@@ -91,9 +83,11 @@ async function createShare(request, env, authorized) {
     const secretHash = writeSecret === null ? null : await digest(writeSecret);
     for (let attempt = 0; attempt < 5; ++attempt) {
         const code = randomCode();
-        const expiresAt = await env.SHARE_CODES.getByName(code).create(body, kind === 'server' ? 'server' : 'snapshot', secretHash);
-        if (expiresAt === undefined)
+        const { result: outcome, expiresAt } = store.create(code, body, secretHash);
+        if (outcome === 'taken')
             continue;
+        if (outcome === 'full')
+            return json({ error: 'The share service is full. Try again later.' }, 503);
 
         const result = { code, expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString() };
         if (writeSecret !== null)
@@ -107,12 +101,12 @@ async function writeSecretHash(request) {
     return digest(request.headers.get('X-Share-Write-Secret')?.slice(0, 512) ?? '');
 }
 
-async function replaceShare(request, env, code) {
+async function replaceShare(request, store, code) {
     const { body, error } = await readManifest(request);
     if (error)
         return error;
 
-    const result = await env.SHARE_CODES.getByName(code).replace(body, await writeSecretHash(request));
+    const result = store.replace(code, body, await writeSecretHash(request));
     if (result === 'not_found')
         return json({ error: 'Share code is unknown or not updatable.' }, 404);
     if (result === 'forbidden')
@@ -120,8 +114,8 @@ async function replaceShare(request, env, code) {
     return json({ code, expiresAt: null });
 }
 
-async function deleteShare(request, env, code) {
-    const result = await env.SHARE_CODES.getByName(code).remove(await writeSecretHash(request));
+async function deleteShare(request, store, code) {
+    const result = store.remove(code, await writeSecretHash(request));
     if (result === 'snapshot')
         return json({ error: 'Snapshot codes cannot be deleted.' }, 404);
     if (result === 'forbidden')
@@ -129,10 +123,24 @@ async function deleteShare(request, env, code) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
 }
 
-export async function handleRequest(request, env) {
+function health(store) {
+    try {
+        store.check();
+        return json({ status: 'ok' });
+    } catch (error) {
+        log('Health check failed', describeError(error));
+        return json({ error: 'The database is unavailable.' }, 503);
+    }
+}
+
+// `request` needs `method`, `url` (absolute), `headers.get()` and `body` (null or an async iterable of bytes), so a web
+// Request works too. X-Real-IP is trusted: the reverse proxy must overwrite it.
+export async function handleRequest(request, { store, limiter, serviceToken }) {
     const { pathname } = new URL(request.url);
     if (pathname === '/' && request.method === 'GET')
         return json({ service: 'PohonMC Share Codes' });
+    if (pathname === '/healthz' && request.method === 'GET')
+        return health(store);
 
     const creating = pathname === SHARE_PATH;
     const code = pathname.startsWith(`${SHARE_PATH}/`) ? pathname.slice(SHARE_PATH.length + 1).toUpperCase() : '';
@@ -144,28 +152,24 @@ export async function handleRequest(request, env) {
         return json({ error: 'Method not allowed.' }, 405, { Allow: allowed.join(', ') });
 
     try {
-        const authorized = await hasServiceToken(request, env);
-        if (!authorized) {
-            const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-            const { success } = await env.SHARE_RATE_LIMIT.limit({ key: `${request.method}:${ip}` });
-            if (!success)
-                return json({ error: 'Too many share requests. Try again later.' }, 429, { 'Retry-After': '60' });
-        }
+        const authorized = await hasServiceToken(request, serviceToken);
+        if (!authorized && !limiter.allow(`${request.method}:${clientGroup(request.headers.get('X-Real-IP'))}`))
+            return json({ error: 'Too many share requests. Try again later.' }, 429, { 'Retry-After': '60' });
 
         if (creating)
-            return await createShare(request, env, authorized);
+            return await createShare(request, store, authorized);
         if (request.method === 'PUT' || request.method === 'DELETE') {
             if (!authorized)
                 return unauthorized();
-            return request.method === 'PUT' ? await replaceShare(request, env, code) : await deleteShare(request, env, code);
+            return request.method === 'PUT' ? await replaceShare(request, store, code) : await deleteShare(request, store, code);
         }
 
-        const body = await env.SHARE_CODES.getByName(code).read();
+        const body = store.read(code);
         if (body === null)
             return json({ error: 'Share code is unknown or expired.' }, 404);
         return new Response(body, { headers: JSON_HEADERS });
     } catch (error) {
-        console.error({ message: 'Share code request failed', method: request.method, error: error.name });
+        log('Share code request failed', { method: request.method, ...describeError(error) });
         return json({ error: 'Share service unavailable. Try again.' }, 503);
     }
 }

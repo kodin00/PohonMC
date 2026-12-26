@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Share manifest validation, SPEC.md section 3. Pure: no Worker imports, so Node can test it.
+// Share manifest validation, SPEC.md section 3. Pure: no input or output.
 
 const LOADERS = ['fabric-loader', 'quilt-loader', 'forge', 'neoforge'];
 const DOWNLOAD_HOSTS = new Set(['cdn.modrinth.com', 'edge.forgecdn.net', 'mediafilez.forgecdn.net', 'media.forgecdn.net']);
