@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { createServer } from 'node:http';
+import { clientGroup } from './limiter.mjs';
 import { describeError, log } from './log.mjs';
 import { handleRequest } from './service.mjs';
 
@@ -15,6 +16,8 @@ const OPTIONS = {
 // A client that neither sends nor reads for this long is cut off.
 const IDLE_MS = 60 * 1000;
 const MAX_CONNECTIONS = 256;
+// How long a client may take to read an answer.
+const ANSWER_MS = 2 * 60 * 1000;
 // How long a client may keep sending a body nobody reads after it got its answer.
 const DISCARD_MS = 5 * 1000;
 
@@ -55,6 +58,20 @@ async function respond(incoming, outgoing, context, server) {
     const body = Buffer.from(await response.arrayBuffer());
     if (outgoing.destroyed)
         return;
+
+    // The answer stays in memory until the client has read it.
+    const client = clientGroup(incoming.headers['x-real-ip']);
+    if (!context.downloads.take(client, body.byteLength)) {
+        outgoing.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '60', Connection: 'close' });
+        outgoing.end('{"error":"The share service is busy. Try again."}');
+        discardBody(incoming);
+        return;
+    }
+    const timer = setTimeout(() => outgoing.destroy(), ANSWER_MS);
+    outgoing.once('close', () => {
+        clearTimeout(timer);
+        context.downloads.release(client, body.byteLength);
+    });
 
     outgoing.statusCode = response.status;
     outgoing.setHeaders(response.headers);

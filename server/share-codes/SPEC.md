@@ -22,7 +22,7 @@ Base: `https://pohonmc.labcoding.dev/api/v1/share-codes`. All bodies JSON (`appl
 | `PUT /api/v1/share-codes/{code}` with a manifest | service token **and** `X-Share-Write-Secret: <writeSecret>` | `200 { code, expiresAt: null }`. Replaces the manifest. `404` for unknown codes and for snapshot codes; `403` for a wrong secret. |
 | `DELETE /api/v1/share-codes/{code}` | service token **and** write secret | `204`. Idempotent: `204` also for an unknown or already deleted code. `404` for a snapshot code (it cannot be deleted). |
 
-- Service token: the service's `SHARE_SERVICE_TOKEN` environment variable, compared in constant time. A missing or wrong token on a route that needs it is `401`. Requests with a valid token skip the per-IP rate limit; all others keep it (30 per 60 s per IP and method).
+- Service token: the service's `SHARE_SERVICE_TOKEN` environment variable, compared in constant time. A missing or wrong token on a route that needs it is `401`. Requests with a valid token skip the per-IP rate limit; all others keep it (30 per 60 s per IP and method). New snapshots without a token are also limited to 64 MiB per IP and day. Both answer `429` with `Retry-After`.
 - A missing `X-Share-Write-Secret` counts as a wrong secret (`403`), after the unknown and snapshot checks above. An unknown `?kind=` value is `400`.
 - `writeSecret`: 32 random bytes, base64url without padding. Compared by SHA-256 in constant time.
 - The service validates every manifest it stores (POST and PUT) with the rules in section 3 and answers `422` if it fails. It accepts format versions 1 and 2.

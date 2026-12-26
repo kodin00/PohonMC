@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'node:sqlite';
+import { createLimits } from '../limiter.mjs';
 import { ShareStore, databasePath } from '../store.mjs';
 
 export const SERVICE_TOKEN = 'test-service-token';
@@ -25,12 +26,13 @@ export function storedRows(dataDir) {
     }
 }
 
-// The context of handleRequest: a real database, and a limiter that only counts.
+// The context of handleRequest: a real database, a rate limiter that only counts, and the other limits as they are.
 export function testContext(t, { token = SERVICE_TOKEN, limited = false, maxBytes } = {}) {
     const dataDir = temporaryDirectory(t);
     const store = new ShareStore(databasePath(dataDir), { maxBytes });
     t.after(() => store.close());
     const context = {
+        ...createLimits(),
         dataDir,
         store,
         serviceToken: token,

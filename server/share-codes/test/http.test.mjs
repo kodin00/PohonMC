@@ -249,3 +249,62 @@ test('slow clients are cut off', async t => {
     assert.equal(server.timeout, 60000);
     assert.ok(server.maxConnections > 0);
 });
+
+// Resolves once `check` holds.
+async function until(check) {
+    for (let attempt = 0; !check(); ++attempt) {
+        assert.ok(attempt < 500, 'timed out');
+        await delay(10);
+    }
+}
+
+test('unfinished uploads of one client cannot use up the memory', async t => {
+    const context = testContext(t);
+    const { port } = await listen(t, context);
+    const sockets = [];
+    t.after(() => sockets.forEach(socket => socket.destroy()));
+    const part = Buffer.alloc(3 * MIB, ' ');
+    for (let index = 0; index < 8; ++index) {
+        const socket = connect(port, '127.0.0.1').on('error', () => {});
+        sockets.push(socket);
+        socket.write(`POST ${PATH} HTTP/1.1\r\nHost: x\r\nX-Real-IP: 192.0.2.1\r\nContent-Type: application/json\r\nContent-Length: ${4 * MIB}\r\n\r\n`);
+        socket.write(part);
+    }
+    await until(() => context.uploads.used > 12 * MIB);
+    assert.ok(context.uploads.used <= 16 * MIB);
+
+    const body = fixture('v2-full');
+    const other = await send(port, 'POST', PATH, { headers: { 'X-Real-IP': '192.0.2.2' }, body });
+    assert.equal(other.status, 201);
+    assert.ok(context.uploads.used <= 16 * MIB);
+
+    sockets.forEach(socket => socket.destroy());
+    await until(() => context.uploads.used === 0);
+    assert.equal((await send(port, 'POST', PATH, { headers: { 'X-Real-IP': '192.0.2.1' }, body })).status, 201);
+});
+
+test('answers nobody reads cannot use up the memory', async t => {
+    const context = testContext(t);
+    const { port } = await listen(t, context);
+    const code = 'PM-0000-0000-0001';
+    context.store.create(code, Buffer.alloc(4 * MIB, ' '));
+    const sockets = [];
+    t.after(() => sockets.forEach(socket => socket.destroy()));
+    for (let index = 0; index < 4; ++index) {
+        const socket = connect(port, '127.0.0.1').on('error', () => {});
+        socket.pause();
+        socket.write(`GET ${PATH}/${code} HTTP/1.1\r\nHost: x\r\nX-Real-IP: 192.0.2.1\r\n\r\n`);
+        sockets.push(socket);
+    }
+    await until(() => context.downloads.used >= 16 * MIB);
+
+    const refused = await send(port, 'GET', `${PATH}/${code}`, { headers: { 'X-Real-IP': '192.0.2.1' } });
+    assert.equal(refused.status, 503);
+    assert.equal(refused.headers.get('Retry-After'), '60');
+    const other = await send(port, 'GET', `${PATH}/${code}`, { headers: { 'X-Real-IP': '192.0.2.2' } });
+    assert.equal(other.status, 200);
+    assert.equal((await other.arrayBuffer()).byteLength, 4 * MIB);
+
+    sockets.forEach(socket => socket.destroy());
+    await until(() => context.downloads.used === 0);
+});

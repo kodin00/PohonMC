@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { RateLimiter } from '../limiter.mjs';
 import { digest } from '../secrets.mjs';
 import { handleRequest } from '../service.mjs';
 import { DAY_MS, SERVICE_TOKEN, fixture, silenceLog, storedRows, testContext } from './helpers.mjs';
@@ -304,4 +305,19 @@ test('root and responses', async t => {
     const got = await send(context, 'GET', `/${code}`);
     assert.equal(got.headers.get('Cache-Control'), 'no-store');
     assert.equal(got.headers.get('X-Content-Type-Options'), 'nosniff');
+});
+
+test('daily quota: per client, for snapshots without a service token', async t => {
+    const context = testContext(t);
+    const body = fixture('v2-full');
+    context.quota = new RateLimiter({ limit: Buffer.byteLength(body), period: DAY_MS });
+    const from = address => ({ 'X-Real-IP': address });
+    assert.equal((await send(context, 'POST', '', { headers: from('192.0.2.1'), body })).status, 201);
+    const refused = await send(context, 'POST', '', { headers: from('192.0.2.1'), body });
+    assert.equal(refused.status, 429);
+    assert.equal(refused.headers.get('Retry-After'), '86400');
+    assert.equal(storedRows(context.dataDir).length, 1);
+    assert.equal((await send(context, 'POST', '', { headers: from('192.0.2.2'), body })).status, 201);
+    assert.equal((await send(context, 'POST', '', { headers: { ...from('192.0.2.1'), ...bearer }, body })).status, 201);
+    assert.equal((await send(context, 'POST', '?kind=server', { headers: { ...from('192.0.2.1'), ...bearer }, body })).status, 201);
 });

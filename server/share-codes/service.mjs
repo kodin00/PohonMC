@@ -6,6 +6,8 @@ import { digest, hasServiceToken, newWriteSecret } from './secrets.mjs';
 import { validateManifest } from './validate.mjs';
 
 export const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
+// What a chunk costs in memory besides its bytes, so a body of tiny chunks is not free.
+const CHUNK_OVERHEAD = 256;
 const SHARE_PATH = '/api/v1/share-codes';
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE_PATTERN = /^PM(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/;
@@ -19,17 +21,30 @@ function json(body, status = 200, headers = {}) {
     return Response.json(body, { status, headers: { ...JSON_HEADERS, ...headers } });
 }
 
-// The whole body, or null as soon as it exceeds the limit.
-async function readBody(body) {
+function busy() {
+    return json({ error: 'The share service is busy. Try again.' }, 503, { 'Retry-After': '60' });
+}
+
+// The whole body as `{ body }`, or `{ error }` (a Response) as soon as it exceeds a limit.
+async function readBody(body, client, uploads) {
     const chunks = [];
     let size = 0;
-    for await (const chunk of body) {
-        size += chunk.byteLength;
-        if (size > MAX_MANIFEST_BYTES)
-            return null;
-        chunks.push(chunk);
+    let held = 0;
+    try {
+        for await (const chunk of body) {
+            size += chunk.byteLength;
+            if (size > MAX_MANIFEST_BYTES)
+                return { error: json({ error: 'The manifest exceeds 4 MiB.' }, 413) };
+            const cost = chunk.byteLength + CHUNK_OVERHEAD;
+            if (!uploads.take(client, cost))
+                return { error: busy() };
+            held += cost;
+            chunks.push(chunk);
+        }
+        return { body: Buffer.concat(chunks, size) };
+    } finally {
+        uploads.release(client, held);
     }
-    return Buffer.concat(chunks, size);
 }
 
 function randomCode() {
@@ -39,7 +54,7 @@ function randomCode() {
 }
 
 // Reads and validates a manifest body. Returns `{ body }` or `{ error }` (a Response).
-async function readManifest(request) {
+async function readManifest(request, client, uploads) {
     if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json')
         return { error: json({ error: 'Content-Type must be application/json.' }, 415) };
     if (Number(request.headers.get('content-length')) > MAX_MANIFEST_BYTES)
@@ -50,9 +65,10 @@ async function readManifest(request) {
     let body;
     let manifest;
     try {
-        body = await readBody(request.body);
-        if (body === null)
-            return { error: json({ error: 'The manifest exceeds 4 MiB.' }, 413) };
+        const result = await readBody(request.body, client, uploads);
+        if (result.error)
+            return result;
+        body = result.body;
         manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
     } catch {
         return { error: json({ error: 'The request body must be valid UTF-8 JSON.' }, 400) };
@@ -68,16 +84,18 @@ function unauthorized() {
     return json({ error: 'A valid service token is required.' }, 401, { 'WWW-Authenticate': 'Bearer' });
 }
 
-async function createShare(request, store, authorized) {
+async function createShare(request, { store, quota, uploads }, client, authorized) {
     const kind = new URL(request.url).searchParams.get('kind');
     if (kind !== null && kind !== 'server')
         return json({ error: 'Unknown kind.' }, 400);
     if (kind === 'server' && !authorized)
         return unauthorized();
 
-    const { body, error } = await readManifest(request);
+    const { body, error } = await readManifest(request, client, uploads);
     if (error)
         return error;
+    if (!authorized && !quota.allow(client, body.byteLength))
+        return json({ error: 'Too much shared today. Try again tomorrow.' }, 429, { 'Retry-After': '86400' });
 
     const writeSecret = kind === 'server' ? newWriteSecret() : null;
     const secretHash = writeSecret === null ? null : await digest(writeSecret);
@@ -101,8 +119,8 @@ async function writeSecretHash(request) {
     return digest(request.headers.get('X-Share-Write-Secret')?.slice(0, 512) ?? '');
 }
 
-async function replaceShare(request, store, code) {
-    const { body, error } = await readManifest(request);
+async function replaceShare(request, { store, uploads }, client, code) {
+    const { body, error } = await readManifest(request, client, uploads);
     if (error)
         return error;
 
@@ -135,7 +153,8 @@ function health(store) {
 
 // `request` needs `method`, `url` (absolute), `headers.get()` and `body` (null or an async iterable of bytes), so a web
 // Request works too. X-Real-IP is trusted: the reverse proxy must overwrite it.
-export async function handleRequest(request, { store, limiter, serviceToken }) {
+export async function handleRequest(request, context) {
+    const { store, limiter, serviceToken } = context;
     const { pathname } = new URL(request.url);
     if (pathname === '/' && request.method === 'GET')
         return json({ service: 'PohonMC Share Codes' });
@@ -153,15 +172,16 @@ export async function handleRequest(request, { store, limiter, serviceToken }) {
 
     try {
         const authorized = await hasServiceToken(request, serviceToken);
-        if (!authorized && !limiter.allow(`${request.method}:${clientGroup(request.headers.get('X-Real-IP'))}`))
+        const client = clientGroup(request.headers.get('X-Real-IP'));
+        if (!authorized && !limiter.allow(`${request.method}:${client}`))
             return json({ error: 'Too many share requests. Try again later.' }, 429, { 'Retry-After': '60' });
 
         if (creating)
-            return await createShare(request, store, authorized);
+            return await createShare(request, context, client, authorized);
         if (request.method === 'PUT' || request.method === 'DELETE') {
             if (!authorized)
                 return unauthorized();
-            return request.method === 'PUT' ? await replaceShare(request, store, code) : await deleteShare(request, store, code);
+            return request.method === 'PUT' ? await replaceShare(request, context, client, code) : await deleteShare(request, store, code);
         }
 
         const body = store.read(code);

@@ -6,7 +6,7 @@ import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { createShareServer } from './http.mjs';
-import { RateLimiter } from './limiter.mjs';
+import { createLimits } from './limiter.mjs';
 import { describeError, log } from './log.mjs';
 import { ShareStore, TEMPORARY_BACKUP_PREFIX, databasePath } from './store.mjs';
 
@@ -45,7 +45,7 @@ const maxStorageMiB = integerSetting('SHARE_MAX_STORAGE_MB', 1024, 1, 1024 * 102
 const store = openStore(process.env.DATA_DIR || '/data', maxStorageMiB * MIB);
 const server = createShareServer({
     store,
-    limiter: new RateLimiter(),
+    ...createLimits(),
     serviceToken: process.env.SHARE_SERVICE_TOKEN,
 });
 let stopping = false;

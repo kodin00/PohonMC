@@ -12,7 +12,7 @@ A small Node service that stores share manifests behind short codes. It runs as 
 
 Other methods on a path answer `405` with `Allow` (`POST` on the collection, `GET, PUT, DELETE` on a code). A missing or wrong service token on a route that needs one is `401`. A manifest that fails validation is `422` with a short reason; other errors are `400` (not JSON), `413` (over 4 MiB), `415` (not `application/json`), `429` (rate limited, with `Retry-After`) and `503`. All errors are `{ "error": "<text>" }`.
 
-Requests with a valid service token skip the rate limit (30 per 60 s per client and method); all others keep it.
+Requests with a valid service token skip the rate limit (30 per 60 s per client and method) and the daily quota (64 MiB of new snapshots per client); all others keep them.
 
 `GET /healthz` is for monitoring and is not part of the contract: `200` when the database can be read, else `503`.
 
@@ -24,7 +24,7 @@ Requests with a valid service token skip the rate limit (30 per 60 s per client 
 | `http.mjs` | The `node:http` server: timeouts, limits, and the conversion to and from the request handler. |
 | `service.mjs` | Routing, authentication, rate limit, request and response handling. |
 | `store.mjs` | All share codes, in one SQLite database (`node:sqlite`). |
-| `limiter.mjs` | The rate limiter, in memory. |
+| `limiter.mjs` | The rate limiter, the daily quota and the memory budgets, all in memory. |
 | `validate.mjs` | Manifest validation, SPEC section 3. |
 | `secrets.mjs` | SHA-256, constant-time comparison, write secret, bearer token. |
 | `log.mjs` | Log lines, as JSON on standard output. |
@@ -136,9 +136,9 @@ Dependabot proposes new builds of the pinned Node image. Merging one publishes a
 ## Security notes
 
 - **Network exposure**: never publish the port. The service speaks plain HTTP and expects a reverse proxy in front.
-- **Rate limit**: the client address comes from `X-Real-IP` alone, so the proxy must overwrite that header on every request (Caddy: `header_up X-Real-IP {remote_host}`). Otherwise clients can pick their own bucket. With another proxy or a CDN in front of Caddy, `{remote_host}` is that proxy, and many clients end up in one bucket. Requests without a valid address share one bucket. IPv6 clients count per /64. The counters are lost on a restart.
-- **Resource limits**: bodies are cut off at 4 MiB while they arrive. Headers must arrive within 10 seconds, a whole request within 60, and at most 256 connections are open at once. In the worst case that many uploads of 4 MiB are in memory, so give the container a memory limit.
-- **Storage**: anonymous uploads stop at `SHARE_MAX_STORAGE_MB`, which protects whatever else is on the disk. Filling it blocks new snapshots until old ones expire.
+- **Rate limit**: the client address comes from `X-Real-IP` alone, so the proxy must overwrite that header on every request (Caddy: `header_up X-Real-IP {client_ip}`). Otherwise clients can pick their own bucket. With another proxy or a CDN in front of Caddy, name it in Caddy's `trusted_proxies`; else `{client_ip}` is that proxy, and many clients end up in one bucket. Requests without a valid address share one bucket. IPv6 clients count per /64. The counters are lost on a restart.
+- **Resource limits**: bodies are cut off at 4 MiB while they arrive. Headers must arrive within 10 seconds, a whole request within 60, and at most 256 connections are open at once. Unfinished uploads and unread answers may hold 64 MiB each, and 16 MiB each per client; beyond that the answer is `503`. Give the container a memory limit of 512 MiB.
+- **Storage**: anonymous uploads stop at `SHARE_MAX_STORAGE_MB`, which protects whatever else is on the disk. Filling it blocks new snapshots until old ones expire, so one client may store at most 64 MiB a day. Many addresses together can still fill it.
 - **Secrets**: only the SHA-256 of a write secret is stored. Tokens and secrets are compared in constant time.
 - **Logs**: no codes, manifests, tokens, write secrets or client addresses. Check that the proxy's access log does the same: codes are part of the URL.
 - **Container**: non-root, read-only root filesystem, no capabilities. CI runs the image with exactly these restrictions.
