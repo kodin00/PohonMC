@@ -321,3 +321,37 @@ test('daily quota: per client, for snapshots without a service token', async t =
     assert.equal((await send(context, 'POST', '', { headers: { ...from('192.0.2.1'), ...bearer }, body })).status, 201);
     assert.equal((await send(context, 'POST', '?kind=server', { headers: { ...from('192.0.2.1'), ...bearer }, body })).status, 201);
 });
+
+test('daily quota: only stored snapshots count', async t => {
+    const context = testContext(t, { maxBytes: 1 });
+    const body = fixture('v2-full');
+    const size = Buffer.byteLength(body);
+    context.quota = new RateLimiter({ limit: size, period: DAY_MS });
+    assert.equal((await send(context, 'POST', '', { body })).status, 503);
+    context.store.maxBytes = Infinity;
+    assert.equal((await send(context, 'POST', '', { body: `${body} ` })).status, 429);
+    assert.equal((await send(context, 'POST', '', { body })).status, 201);
+    assert.equal((await send(context, 'POST', '', { body })).status, 429);
+});
+
+test('JSON that would take far more memory than its text is refused unparsed', async t => {
+    const context = testContext(t);
+    const parse = t.mock.method(JSON, 'parse');
+    for (const body of ['['.repeat(17), '['.repeat(4 * 1024 * 1024), `[${'{},'.repeat(50000)}{}]`]) {
+        const response = await send(context, 'POST', '', { body });
+        assert.equal(response.status, 422);
+    }
+    assert.equal(parse.mock.callCount(), 0);
+
+    // Brackets in strings are only text.
+    const manifest = { ...JSON.parse(fixture('v2-full')), name: '[{"\\'.repeat(20) };
+    assert.equal((await send(context, 'POST', '', { body: JSON.stringify(manifest) })).status, 201);
+});
+
+test('a manifest with as many files as allowed passes', async t => {
+    const manifest = JSON.parse(fixture('v2-quilt'));
+    const [file] = manifest.files;
+    manifest.files = Array.from({ length: 5000 }, (_, index) => ({ ...file, path: `mods/mod-${index}.jar` }));
+    const response = await send(testContext(t), 'POST', '', { body: JSON.stringify(manifest) });
+    assert.equal(response.status, 201);
+});

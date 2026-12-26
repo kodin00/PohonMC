@@ -49,6 +49,13 @@ export class RateLimiter {
         return this.#windows.size;
     }
 
+    // Whether allow() would say yes, without counting anything.
+    hasRoom(key, cost = 1) {
+        const current = this.#windows.get(key);
+        const count = current !== undefined && current.expiresAt > performance.now() ? current.count : 0;
+        return count + cost <= this.limit;
+    }
+
     // Counts a request, or `cost` units. False when the key is over its limit.
     allow(key, cost = 1) {
         const now = performance.now();
@@ -77,7 +84,7 @@ export class MemoryBudget {
     #used = 0;
     #clients = new Map();
 
-    constructor({ total = 64 * MIB, perClient = 16 * MIB } = {}) {
+    constructor({ total = 64 * MIB, perClient = 8 * MIB } = {}) {
         this.total = total;
         this.perClient = perClient;
     }

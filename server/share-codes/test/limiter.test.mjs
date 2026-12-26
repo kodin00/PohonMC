@@ -91,3 +91,15 @@ test('memory budget: a limit for everyone and one per client', () => {
     budget.release('b', 6);
     assert.equal(budget.used, 0);
 });
+
+test('hasRoom counts nothing', t => {
+    const time = clock(t);
+    const quota = new RateLimiter({ limit: 10, period: 1000 });
+    assert.equal(quota.hasRoom('a', 11), false);
+    assert.equal(quota.hasRoom('a', 10), true);
+    quota.allow('a', 6);
+    assert.equal(quota.hasRoom('a', 5), false);
+    assert.equal(quota.hasRoom('a', 4), true);
+    time.advance(1000);
+    assert.equal(quota.hasRoom('a', 10), true);
+});

@@ -7,7 +7,7 @@ import { connect } from 'node:net';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createShareServer } from '../http.mjs';
-import { RateLimiter } from '../limiter.mjs';
+import { MemoryBudget, RateLimiter } from '../limiter.mjs';
 import { SERVICE_TOKEN, fixture, silenceLog, storedRows, testContext } from './helpers.mjs';
 
 const PATH = '/api/v1/share-codes';
@@ -270,13 +270,13 @@ test('unfinished uploads of one client cannot use up the memory', async t => {
         socket.write(`POST ${PATH} HTTP/1.1\r\nHost: x\r\nX-Real-IP: 192.0.2.1\r\nContent-Type: application/json\r\nContent-Length: ${4 * MIB}\r\n\r\n`);
         socket.write(part);
     }
-    await until(() => context.uploads.used > 12 * MIB);
-    assert.ok(context.uploads.used <= 16 * MIB);
+    await until(() => context.uploads.used > 5 * MIB);
+    assert.ok(context.uploads.used <= 8 * MIB);
 
     const body = fixture('v2-full');
     const other = await send(port, 'POST', PATH, { headers: { 'X-Real-IP': '192.0.2.2' }, body });
     assert.equal(other.status, 201);
-    assert.ok(context.uploads.used <= 16 * MIB);
+    assert.ok(context.uploads.used <= 8 * MIB);
 
     sockets.forEach(socket => socket.destroy());
     await until(() => context.uploads.used === 0);
@@ -290,13 +290,13 @@ test('answers nobody reads cannot use up the memory', async t => {
     context.store.create(code, Buffer.alloc(4 * MIB, ' '));
     const sockets = [];
     t.after(() => sockets.forEach(socket => socket.destroy()));
-    for (let index = 0; index < 4; ++index) {
+    for (let index = 0; index < 2; ++index) {
         const socket = connect(port, '127.0.0.1').on('error', () => {});
         socket.pause();
         socket.write(`GET ${PATH}/${code} HTTP/1.1\r\nHost: x\r\nX-Real-IP: 192.0.2.1\r\n\r\n`);
         sockets.push(socket);
     }
-    await until(() => context.downloads.used >= 16 * MIB);
+    await until(() => context.downloads.used >= 8 * MIB);
 
     const refused = await send(port, 'GET', `${PATH}/${code}`, { headers: { 'X-Real-IP': '192.0.2.1' } });
     assert.equal(refused.status, 503);
@@ -307,4 +307,23 @@ test('answers nobody reads cannot use up the memory', async t => {
 
     sockets.forEach(socket => socket.destroy());
     await until(() => context.downloads.used === 0);
+});
+
+test('with both budgets used up, small requests and token requests still work', async t => {
+    const context = testContext(t);
+    const { port } = await listen(t, context);
+    context.uploads = new MemoryBudget({ total: 0 });
+    context.downloads = new MemoryBudget({ total: 0 });
+    const large = fixture('v2-full').replace('{', `{${' '.repeat(MIB)}`);
+
+    const small = await send(port, 'POST', PATH, { body: fixture('v2-full') });
+    assert.equal(small.status, 201);
+    assert.equal((await send(port, 'GET', `${PATH}/${(await small.json()).code}`)).status, 200);
+    assert.equal((await send(port, 'GET', '/healthz')).status, 200);
+
+    assert.equal((await send(port, 'POST', PATH, { body: large })).status, 503);
+    assert.equal(storedRows(context.dataDir).length, 1);
+    const server = await send(port, 'POST', `${PATH}?kind=server`, { headers: bearer, body: large });
+    assert.equal(server.status, 201);
+    assert.ok((await server.json()).writeSecret);
 });

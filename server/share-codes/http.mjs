@@ -18,6 +18,9 @@ const IDLE_MS = 60 * 1000;
 const MAX_CONNECTIONS = 256;
 // How long a client may take to read an answer.
 const ANSWER_MS = 2 * 60 * 1000;
+// Answers up to this size are always sent. Only stored manifests are larger, so a change is never made and then answered
+// with an error.
+const SMALL_ANSWER = 64 * 1024;
 // How long a client may keep sending a body nobody reads after it got its answer.
 const DISCARD_MS = 5 * 1000;
 
@@ -61,7 +64,8 @@ async function respond(incoming, outgoing, context, server) {
 
     // The answer stays in memory until the client has read it.
     const client = clientGroup(incoming.headers['x-real-ip']);
-    if (!context.downloads.take(client, body.byteLength)) {
+    const cost = body.byteLength > SMALL_ANSWER ? body.byteLength : 0;
+    if (!context.downloads.take(client, cost)) {
         outgoing.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '60', Connection: 'close' });
         outgoing.end('{"error":"The share service is busy. Try again."}');
         discardBody(incoming);
@@ -70,7 +74,7 @@ async function respond(incoming, outgoing, context, server) {
     const timer = setTimeout(() => outgoing.destroy(), ANSWER_MS);
     outgoing.once('close', () => {
         clearTimeout(timer);
-        context.downloads.release(client, body.byteLength);
+        context.downloads.release(client, cost);
     });
 
     outgoing.statusCode = response.status;
