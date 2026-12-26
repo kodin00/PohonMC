@@ -1,6 +1,6 @@
 # Share code spec (format version 2)
 
-The one contract between the PohonMC launcher, the share code Worker and Pohon Craft (miho). Change it here first; both apps and the Worker follow. Test fixtures live in `fixtures/` and both apps' test suites read them (miho keeps a copy in `internal/sharecode/testdata/`; keep them identical).
+The one contract between the PohonMC launcher, the share code service and Pohon Craft (miho). Change it here first; both apps and the service follow. Test fixtures live in `fixtures/` and both apps' test suites read them (miho keeps a copy in `internal/sharecode/testdata/`; keep them identical).
 
 ## 1. Words
 
@@ -10,22 +10,22 @@ The one contract between the PohonMC launcher, the share code Worker and Pohon C
 - **Server code**: updatable, never expires, can be deleted. Only Pohon Craft makes them (service token required). One per Pohon Craft server, kept for the server's life.
 - **Legacy code**: `POHON1:<base64url(qCompress(json))>`, format version 1, made by older launchers. The launcher still opens them; nothing makes them any more; Pohon Craft does not accept them.
 
-## 2. Worker API
+## 2. HTTP API
 
 Base: `https://pohonmc.labcoding.dev/api/v1/share-codes`. All bodies JSON (`application/json`), max 4 MiB. Errors: `{ "error": "<text>" }`.
 
 | Request | Auth | Response |
 | --- | --- | --- |
 | `POST /api/v1/share-codes` with a manifest | none | `201 { code, expiresAt }`, `Location`. Snapshot code. |
-| `POST /api/v1/share-codes?kind=server` with a manifest | `Authorization: Bearer <service token>` | `201 { code, expiresAt: null, writeSecret }`. Server code. `writeSecret` is shown once; the Worker keeps only its SHA-256. |
+| `POST /api/v1/share-codes?kind=server` with a manifest | `Authorization: Bearer <service token>` | `201 { code, expiresAt: null, writeSecret }`. Server code. `writeSecret` is shown once; the service keeps only its SHA-256. |
 | `GET /api/v1/share-codes/{code}` | none | `200` manifest exactly as stored, or `404` (unknown, expired, deleted). |
 | `PUT /api/v1/share-codes/{code}` with a manifest | service token **and** `X-Share-Write-Secret: <writeSecret>` | `200 { code, expiresAt: null }`. Replaces the manifest. `404` for unknown codes and for snapshot codes; `403` for a wrong secret. |
 | `DELETE /api/v1/share-codes/{code}` | service token **and** write secret | `204`. Idempotent: `204` also for an unknown or already deleted code. `404` for a snapshot code (it cannot be deleted). |
 
-- Service token: Worker secret `SHARE_SERVICE_TOKEN`, compared in constant time. A missing or wrong token on a route that needs it is `401`. Requests with a valid token skip the per-IP rate limit; all others keep it (30 per 60 s per IP and method).
+- Service token: the service's `SHARE_SERVICE_TOKEN` environment variable, compared in constant time. A missing or wrong token on a route that needs it is `401`. Requests with a valid token skip the per-IP rate limit; all others keep it (30 per 60 s per IP and method).
 - A missing `X-Share-Write-Secret` counts as a wrong secret (`403`), after the unknown and snapshot checks above. An unknown `?kind=` value is `400`.
 - `writeSecret`: 32 random bytes, base64url without padding. Compared by SHA-256 in constant time.
-- The Worker validates every manifest it stores (POST and PUT) with the rules in section 3 and answers `422` if it fails. It accepts format versions 1 and 2.
+- The service validates every manifest it stores (POST and PUT) with the rules in section 3 and answers `422` if it fails. It accepts format versions 1 and 2.
 - Manifests are public to anyone with the code. They must never hold personal data.
 
 ## 3. Manifest

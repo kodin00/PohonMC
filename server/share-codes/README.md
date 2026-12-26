@@ -1,6 +1,6 @@
 # PohonMC share-code API
 
-The `pohonmc-share-codes` Cloudflare Worker serves `https://pohonmc.labcoding.dev`. The contract (routes, manifest format, what each receiver installs) is [SPEC.md](SPEC.md); this file covers running and deploying the Worker.
+A small Node service that stores share manifests behind short codes. It runs as a container behind a reverse proxy (Caddy) and serves `https://pohonmc.labcoding.dev`. The contract (routes, manifest format, what each receiver installs) is [SPEC.md](SPEC.md); this file covers running the service.
 
 | Request | Auth | Response |
 | --- | --- | --- |
@@ -12,46 +12,133 @@ The `pohonmc-share-codes` Cloudflare Worker serves `https://pohonmc.labcoding.de
 
 Other methods on a path answer `405` with `Allow` (`POST` on the collection, `GET, PUT, DELETE` on a code). A missing or wrong service token on a route that needs one is `401`. A manifest that fails validation is `422` with a short reason; other errors are `400` (not JSON), `413` (over 4 MiB), `415` (not `application/json`), `429` (rate limited, with `Retry-After`) and `503`. All errors are `{ "error": "<text>" }`.
 
-Requests with a valid service token skip the per-IP rate limit (30 per 60 s per IP and method); all others keep it.
+Requests with a valid service token skip the rate limit (30 per 60 s per client and method); all others keep it.
+
+`GET /healthz` is for monitoring and is not part of the contract: `200` when the database can be read, else `503`.
 
 ## Files
 
 | File | Contents |
 | --- | --- |
-| `worker.mjs` | Worker entry and the `ShareCode` Durable Object class. The only file that imports `cloudflare:workers`. |
+| `server.mjs` | Entry point: settings, periodic cleanup, shutdown. |
+| `http.mjs` | The `node:http` server: timeouts, limits, and the conversion to and from the request handler. |
 | `service.mjs` | Routing, authentication, rate limit, request and response handling. |
-| `store.mjs` | Storage of one share code on a Durable Object (chunks, expiry, secret hash, alarm). |
+| `store.mjs` | All share codes, in one SQLite database (`node:sqlite`). |
+| `limiter.mjs` | The rate limiter, in memory. |
 | `validate.mjs` | Manifest validation, SPEC section 3. |
 | `secrets.mjs` | SHA-256, constant-time comparison, write secret, bearer token. |
-| `metadata.json` | Worker settings and bindings. |
+| `log.mjs` | Log lines, as JSON on standard output. |
+| `backup.mjs`, `healthcheck.mjs` | Programs to run inside the container. |
+| `Dockerfile` | The image. |
 | `fixtures/` | Manifests and `expectations.json`, shared with Pohon Craft (miho keeps an identical copy). |
-| `test/` | `node --test` suites. |
+| `test/` | `node --test` suites, and `smoke-image.sh` for the image. |
 
-## Service token
+## Settings
 
-The Worker secret `SHARE_SERVICE_TOKEN` is the bearer token Pohon Craft sends. Without it set, every request that needs a token is `401`. Never commit it. Set it with Wrangler:
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SHARE_SERVICE_TOKEN` | not set | The bearer token Pohon Craft sends. When unset or empty, every request that needs a token is `401`. |
+| `SHARE_MAX_STORAGE_MB` | `1024` | Size in MiB from which new snapshots are refused with `503`. |
+| `PORT` | `8080` | Port to listen on, on all interfaces. |
+| `DATA_DIR` | `/data` | Directory of the database, `share-codes.db`. The only place the service writes to. |
+
+Make a service token with `openssl rand -base64 32` and never commit it. To rotate it, change it here and in Pohon Craft and recreate the container. Server codes and their write secrets are not affected.
+
+## Run locally
+
+Node 26 or newer, no dependencies:
 
 ```sh
-wrangler secret put SHARE_SERVICE_TOKEN --name pohonmc-share-codes
+cd server/share-codes
+mkdir -p /tmp/share-codes
+DATA_DIR=/tmp/share-codes SHARE_SERVICE_TOKEN=local-only node server.mjs
 ```
 
-or, when deploying through the API, as a `secret_text` binding named `SHARE_SERVICE_TOKEN` (or through the [Secrets API](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/secrets/)). Rotate it by setting a new value and updating Pohon Craft's copy. Server codes and their write secrets are not affected.
+```sh
+curl --header 'Content-Type: application/json' --data-binary @fixtures/v2-full.json http://127.0.0.1:8080/api/v1/share-codes
+```
+
+A launcher built with `-DLauncher_SHARE_CODES_BASE_URL=http://127.0.0.1:8080` uses it.
 
 ## Tests
-
-Node 22 or newer, no dependencies:
 
 ```sh
 cd server/share-codes
 node --test
 ```
 
-`validate.test.mjs` checks every file in `fixtures/` against `expectations.json` (`valid`) plus focused cases. `service.test.mjs` drives the whole request handler with a fake environment (in-memory storage, a counting rate limiter). `store.test.mjs` covers chunking and cleanup.
+`validate.test.mjs` checks every file in `fixtures/` against `expectations.json` (`valid`) plus focused cases. `service.test.mjs` drives the request handler, `http.test.mjs` the server over real sockets, and `process.test.mjs` the programs themselves, with restarts and a backup.
 
-## Deploy
+With Docker, test the image the way CI does:
 
-Upload through the [Workers Script Upload API](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/update/) as a multipart module upload: `metadata.json` plus every module of the Worker (`worker.mjs`, `service.mjs`, `store.mjs`, `validate.mjs`, `secrets.mjs`) as parts named after their file, `Content-Type: application/javascript+module`. Uploading `worker.mjs` alone fails because it imports the others.
+```sh
+docker build --tag share-codes server/share-codes
+server/share-codes/test/smoke-image.sh share-codes
+```
 
-The Durable Object class did not change shape, so no new migration is needed. `metadata.json` still carries the first-upload `migrations` field; omit it on later uploads unless introducing a new migration. Secrets set with Wrangler or the Secrets API survive an upload that keeps the `SHARE_SERVICE_TOKEN` binding; with the API, repeat it as `{ "type": "inherit", "name": "SHARE_SERVICE_TOKEN" }` in the bindings (unverified for this deployment). The production hostname is attached as a Worker Custom Domain.
+## Image
 
-Snapshot codes stored before server codes existed keep working: a record with only `expiresAt` is read as a snapshot.
+`ghcr.io/kodin00/pohonmc-share-codes`, for `linux/amd64` and `linux/arm64`. `.github/workflows/share-codes.yml` publishes it for each push to `develop` that changes this directory or the workflow, after the tests pass:
+
+- `sha-<first 7 characters of the commit>`: one commit. Use this in production.
+- `latest`: the newest of them.
+
+It runs as uid and gid 1000 and needs nothing but a volume on `/data`:
+
+```sh
+docker run --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  --volume share-codes:/data --env SHARE_SERVICE_TOKEN ghcr.io/kodin00/pohonmc-share-codes:latest
+```
+
+A new named volume gets the right owner by itself. A bind-mounted directory must belong to 1000:1000. Run one container per volume: the rate limit and the storage limit are kept by the process.
+
+`docker stop` lets requests in progress finish, for at most 8 seconds.
+
+## Storage
+
+- A code is stored in a single SQLite statement and is on disk before the client gets its answer. After a crash it is there completely or not at all.
+- Expired snapshots are never served. They are deleted at startup, every 10 minutes, and when the storage limit is reached.
+- The limit counts the space in use in the database, server codes included. At the limit only new snapshots stop; reads, server codes and deletes go on. Server codes can therefore take the database over the limit.
+- Deleted space is used again, but the file does not shrink. Besides the database, allow some tens of MiB for its write-ahead log, and room for a second copy during a backup.
+
+## Backup and restore
+
+The examples assume a Compose service named `share-codes`. A backup is a consistent copy, made while the service runs, and is checked before it is written out:
+
+```sh
+docker compose exec -T share-codes node backup.mjs > share-codes.db.new && mv share-codes.db.new share-codes.db.backup
+```
+
+`-T` matters: a terminal would damage the file. The backup is good only if the command succeeds, hence the `&&`. It holds every manifest and the hashes of the write secrets, so keep it private.
+
+To restore, stop the service, replace the database together with its write-ahead log, and start again:
+
+```sh
+docker compose stop share-codes
+docker compose run --rm --no-deps -T share-codes sh -c \
+  'cat > /data/restore.db && rm -f /data/share-codes.db-wal /data/share-codes.db-shm && mv /data/restore.db /data/share-codes.db' \
+  < share-codes.db.backup
+docker compose up --detach share-codes
+```
+
+Codes made after the backup are gone, and server codes deleted after it are back.
+
+## Upgrade
+
+1. Make a backup.
+2. Set the new `sha-` tag and run `docker compose up --detach share-codes`.
+3. Check that the container becomes healthy.
+
+To go back, set the old tag. The database carries a version number, and a service that does not know the version refuses to start instead of guessing; then restore the backup from step 1.
+
+Dependabot proposes new builds of the pinned Node image. Merging one publishes a new image, which still has to be rolled out.
+
+## Security notes
+
+- **Network exposure**: never publish the port. The service speaks plain HTTP and expects a reverse proxy in front.
+- **Rate limit**: the client address comes from `X-Real-IP` alone, so the proxy must overwrite that header on every request (Caddy: `header_up X-Real-IP {remote_host}`). Otherwise clients can pick their own bucket. With another proxy or a CDN in front of Caddy, `{remote_host}` is that proxy, and many clients end up in one bucket. Requests without a valid address share one bucket. IPv6 clients count per /64. The counters are lost on a restart.
+- **Resource limits**: bodies are cut off at 4 MiB while they arrive. Headers must arrive within 10 seconds, a whole request within 60, and at most 256 connections are open at once. In the worst case that many uploads of 4 MiB are in memory, so give the container a memory limit.
+- **Storage**: anonymous uploads stop at `SHARE_MAX_STORAGE_MB`, which protects whatever else is on the disk. Filling it blocks new snapshots until old ones expire.
+- **Secrets**: only the SHA-256 of a write secret is stored. Tokens and secrets are compared in constant time.
+- **Logs**: no codes, manifests, tokens, write secrets or client addresses. Check that the proxy's access log does the same: codes are part of the URL.
+- **Container**: non-root, read-only root filesystem, no capabilities. CI runs the image with exactly these restrictions.
