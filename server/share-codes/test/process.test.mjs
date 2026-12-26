@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The programs of the image as child processes: server.mjs and backup.mjs.
+// The programs of the image as child processes: server.mjs, backup.mjs and healthcheck.mjs.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -158,4 +158,12 @@ test('bad settings and an unusable database stop the start', async t => {
     writeFileSync(databasePath(dataDir), 'this is not a database'.repeat(100));
     for (const env of [{ PORT: 'x' }, { PORT: '70000' }, { SHARE_MAX_STORAGE_MB: '0' }, { SHARE_MAX_STORAGE_MB: '1.5' }, {}])
         await assert.rejects(start(t, dataDir, env), /exited with 1/);
+});
+
+test('the health check follows the service', async t => {
+    const { child, port } = await start(t, temporaryDirectory(t));
+    const check = async () => (await once(run(t, 'healthcheck.mjs', { PORT: String(port) }), 'close'))[0];
+    assert.equal(await check(), 0);
+    await stop(child, 'SIGTERM');
+    assert.equal(await check(), 1);
 });
