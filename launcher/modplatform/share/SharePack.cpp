@@ -479,7 +479,9 @@ QString SharePack::createErrorMessage(int status, const QString& networkError)
         case 422:
             return QObject::tr("The share code service rejected this modpack as invalid. Update PohonMC and try again.");
         case 429:
-            return QObject::tr("Too many share codes were made from your connection. Wait a minute and try again.");
+            return QObject::tr(
+                "Too many share codes were made from your connection. Wait a minute and try again. If that does not help, "
+                "try again tomorrow.");
         case 503:
             return QObject::tr("The share code service is busy. Try again in a moment.");
         default:
