@@ -2,11 +2,13 @@
 
 // Entry point. The environment variables are described in README.md.
 
+import { readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { createShareServer } from './http.mjs';
 import { RateLimiter } from './limiter.mjs';
 import { describeError, log } from './log.mjs';
-import { ShareStore, databasePath } from './store.mjs';
+import { ShareStore, TEMPORARY_BACKUP_PREFIX, databasePath } from './store.mjs';
 
 const HOST = '0.0.0.0';
 const MIB = 1024 * 1024;
@@ -26,6 +28,10 @@ function integerSetting(name, fallback, minimum, maximum) {
 
 function openStore(dataDir, maxBytes) {
     try {
+        for (const name of readdirSync(dataDir)) {
+            if (name.startsWith(TEMPORARY_BACKUP_PREFIX))
+                rmSync(join(dataDir, name));
+        }
         return new ShareStore(databasePath(dataDir), { maxBytes });
     } catch (error) {
         log('Could not open the database', describeError(error));

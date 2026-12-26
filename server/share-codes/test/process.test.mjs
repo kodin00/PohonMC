@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// server.mjs as a child process.
+// The programs of the image as child processes: server.mjs and backup.mjs.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { databasePath } from '../store.mjs';
@@ -53,6 +54,13 @@ async function stop(child, signal) {
     return once(child, 'close');
 }
 
+async function backup(t, dataDir, file) {
+    const output = openSync(file, 'w');
+    const [status] = await once(run(t, 'backup.mjs', { DATA_DIR: dataDir }, ['ignore', output, 'pipe']), 'close');
+    closeSync(output);
+    return status;
+}
+
 test('codes survive SIGTERM, SIGINT and SIGKILL, and nothing private is logged', async t => {
     const dataDir = temporaryDirectory(t);
     const secrets = [SERVICE_TOKEN, '192.0.2.77', 'sha512', 'My Server'];
@@ -96,6 +104,53 @@ test('a request in progress is finished before the process stops', async t => {
     assert.equal(response.headers.get('Connection'), 'close');
     assert.deepEqual(await closed, [0, null]);
     assert.equal(storedRows(dataDir).length, 1);
+});
+
+test('backup while the service writes, then restore', async t => {
+    const dataDir = temporaryDirectory(t);
+    const { child, base } = await start(t, dataDir);
+    const before = await create(base, '?kind=server', { Authorization: `Bearer ${SERVICE_TOKEN}` });
+
+    const file = join(temporaryDirectory(t), 'backup.db');
+    let running = true;
+    const writes = (async () => {
+        const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${SERVICE_TOKEN}` };
+        while (running)
+            assert.equal((await fetch(`${base}${PATH}`, { method: 'POST', body: fixture('v1-basic'), headers })).status, 201);
+    })();
+    assert.equal(await backup(t, dataDir, file), 0);
+    running = false;
+    await writes;
+    const later = await create(base);
+    assert.deepEqual(readdirSync(dataDir).filter(name => name.startsWith('backup-')), []);
+    await stop(child, 'SIGTERM');
+
+    const restored = temporaryDirectory(t);
+    copyFileSync(file, databasePath(restored));
+    const second = await start(t, restored);
+    assert.equal(await read(second.base, before.code), fixture('v2-full'));
+    assert.equal(await read(second.base, later.code), 404);
+    const deleted = await fetch(`${second.base}${PATH}/${before.code}`, {
+        method: 'DELETE', headers: { Authorization: `Bearer ${SERVICE_TOKEN}`, 'X-Share-Write-Secret': before.writeSecret },
+    });
+    assert.equal(deleted.status, 204);
+    await stop(second.child, 'SIGTERM');
+});
+
+test('a backup without a database fails and creates nothing', async t => {
+    const dataDir = temporaryDirectory(t);
+    const file = join(temporaryDirectory(t), 'backup.db');
+    assert.equal(await backup(t, dataDir, file), 1);
+    assert.equal(readFileSync(file).length, 0);
+    assert.deepEqual(readdirSync(dataDir), []);
+});
+
+test('startup deletes the leftovers of an interrupted backup', async t => {
+    const dataDir = temporaryDirectory(t);
+    writeFileSync(join(dataDir, 'backup-old.db'), 'x');
+    const { child } = await start(t, dataDir);
+    assert.ok(!readdirSync(dataDir).includes('backup-old.db'));
+    await stop(child, 'SIGTERM');
 });
 
 test('bad settings and an unusable database stop the start', async t => {

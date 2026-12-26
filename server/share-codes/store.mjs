@@ -25,6 +25,9 @@ const SCHEMA = `
     COMMIT;
 `;
 
+// Backups in progress, in the data directory. Leftovers of an interrupted one are deleted at startup.
+export const TEMPORARY_BACKUP_PREFIX = 'backup-';
+
 export function databasePath(dataDir) {
     return join(dataDir, 'share-codes.db');
 }
