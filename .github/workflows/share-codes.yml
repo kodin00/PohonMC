@@ -2,7 +2,8 @@ name: Share codes
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A publish that has started finishes, so every published commit keeps its tag
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   pull_request:
@@ -20,9 +21,11 @@ permissions: {}
 
 jobs:
   test:
-    name: Test share code Worker
+    name: Test share code service
 
     runs-on: ubuntu-24.04
+
+    timeout-minutes: 15
 
     permissions:
       contents: read
@@ -33,12 +36,85 @@ jobs:
         with:
           persist-credentials: false
 
+      # The same major version as in server/share-codes/Dockerfile
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24
+          node-version: 26
           package-manager-cache: false
 
       - name: Run tests
         working-directory: server/share-codes
         run: node --test
+
+  image:
+    name: Smoke test image (${{ matrix.arch }})
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker buildx build --load --tag share-codes:smoke server/share-codes
+
+      - name: Run image
+        run: server/share-codes/test/smoke-image.sh share-codes:smoke
+
+  publish:
+    name: Publish image
+
+    needs: [ test, image ]
+
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.repository == 'kodin00/PohonMC' }}
+
+    runs-on: ubuntu-24.04
+
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      IMAGE: ghcr.io/kodin00/pohonmc-share-codes
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Log in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$REGISTRY_TOKEN"
+
+      # The default builder cannot build for more than one platform
+      - name: Build and push image
+        run: |
+          docker buildx create --use
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:sha-${GITHUB_SHA::7}" \
+            --tag "$IMAGE:latest" \
+            --push \
+            server/share-codes

@@ -12,3 +12,12 @@ updates:
       actions:
         patterns:
           - "*"
+  # The base image of the share code service: new builds of the pinned Node LTS line, not the next major version
+  - package-ecosystem: "docker"
+    directory: "/server/share-codes"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"

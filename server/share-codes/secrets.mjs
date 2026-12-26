@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Secret handling shared by the Worker and the Durable Object. Pure Web Crypto, no Worker imports.
+// Secret handling: hashing, comparing and making the service token and the write secrets. Pure Web Crypto.
 
 const encoder = new TextEncoder();
 
@@ -37,9 +37,9 @@ export function bearerToken(header) {
     return match ? match[1] : null;
 }
 
-// True when the request carries the Worker's SHARE_SERVICE_TOKEN. Both sides are hashed before comparing.
-export async function hasServiceToken(request, env) {
-    const expected = env.SHARE_SERVICE_TOKEN;
+// True when the request carries the service token `expected`; never when that is unset or empty. Both sides are hashed
+// before comparing.
+export async function hasServiceToken(request, expected) {
     const provided = bearerToken(request.headers.get('Authorization'));
     if (typeof expected !== 'string' || expected === '' || provided === null)
         return false;
