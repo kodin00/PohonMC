@@ -65,7 +65,9 @@ bool ComponentUpdateTask::canAbort() const
 bool ComponentUpdateTask::abort()
 {
     bool aborted = true;
-    for (const auto& status : d->remoteLoadStatusList) {
+    // the last aborted task finishes this one, which clears the list
+    const auto statusList = d->remoteLoadStatusList;
+    for (const auto& status : statusList) {
         if (status.task && !status.task->abort()) {
             aborted = false;
         }
