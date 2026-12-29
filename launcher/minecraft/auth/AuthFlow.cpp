@@ -166,8 +166,11 @@ bool AuthFlow::changeState(AccountTaskState newState, QString reason)
 }
 bool AuthFlow::abort()
 {
-    if (m_currentStep)
+    if (m_currentStep) {
+        // some steps report their abort as a failure
+        disconnect(m_currentStep.get(), &AuthStep::finished, this, nullptr);
         m_currentStep->abort();
+    }
     emitAborted();
     return true;
 }
