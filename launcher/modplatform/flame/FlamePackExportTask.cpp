@@ -106,7 +106,6 @@ void FlamePackExportTask::collectHashes()
                     pendingHashes.insert(hash, { relative, file.absoluteFilePath(), relative.endsWith(".zip") });
                 }
             });
-            connect(hashTask.get(), &Task::failed, this, &FlamePackExportTask::emitFailed);
             hashingTask->addTask(hashTask);
             continue;
         }
@@ -132,7 +131,6 @@ void FlamePackExportTask::collectHashes()
                     pendingHashes.insert(hash, info);
                 }
             });
-            connect(hashTask.get(), &Task::failed, this, &FlamePackExportTask::emitFailed);
             hashingTask->addTask(hashTask);
         }
     }
