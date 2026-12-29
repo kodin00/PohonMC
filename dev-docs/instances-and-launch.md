@@ -59,6 +59,7 @@ Because of this, a broken import leaves nothing in the user's list. The rules fo
 - Write `instance.cfg` and the components before you report success. `VanillaCreationTask` in `launcher/minecraft/VanillaInstanceCreationTask.cpp` is the shortest example.
 - Never start the task directly. Start what `InstanceList::wrapInstanceTask()` returns. In the main window, `MainWindow::instanceFromInstanceTask()` does both.
 - The commit is repeated for some seconds when it fails. On Windows, a virus scanner may still hold the new files.
+- Leave out `session.lock` when you copy a world or an instance, as `InstanceCopyTask` and `World::install` do. On Windows this file cannot be read while the game has the world open, and one unreadable file fails the whole copy. The game creates it again.
 
 `InstanceCreationTask` (`launcher/InstanceCreationTask.h`) is the base class for modpacks. It has two functions to override. `createInstance()` builds the instance. `updateInstance()` is called first and looks for an installed version of the same pack which can be updated instead. An update is built in the staging folder too. The files of the old version are removed last, when everything else has succeeded, so an update which fails leaves the instance as it was. Keep that order.
 
