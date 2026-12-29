@@ -263,7 +263,7 @@ QJsonObject SharePack::knownEnv(bool fromModrinth, ModPlatform::Side side, const
 
 QString SharePack::sanitizeText(const QString& text, int max)
 {
-    static const QRegularExpression controls(QStringLiteral("[\\x00-\\x1f\\x7f]"));
+    static const QRegularExpression controls(QStringLiteral("[\\x00-\\x1f\\x7f-\\x9f]"));
     QString out = text;
     out.remove(controls);
     out = out.trimmed();

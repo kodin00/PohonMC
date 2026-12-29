@@ -93,6 +93,22 @@ class SharePackTest : public QObject {
         QCOMPARE(SharePack::sanitizeText("  \n\t "), QString());
         QCOMPARE(SharePack::sanitizeText(" a\tb\n "), QString("ab"));
     }
+    void exportRemovesC1Controls()
+    {
+        // The service refuses U+0080 to U+009F as well. Mangled Windows-1252 punctuation ends up there.
+        auto file = downloadable("mods/a.jar");
+        file["name"] = "Don" + QString(QChar(0x92)) + "t Panic";
+        file["version"] = QString(QChar(0x80)) + QChar(0x9f);
+        auto m = withFiles({ file });
+        m["name"] = "Pack" + QString(QChar(0x99));
+        const auto sanitised = SharePack::sanitizeForExport(m);
+        QVERIFY(SharePack::validate(sanitised));
+        QCOMPARE(sanitised["name"].toString(), QString("Pack"));
+        const auto out = sanitised["files"].toArray()[0].toObject();
+        QCOMPARE(out["name"].toString(), QString("Dont Panic"));
+        QVERIFY(!out.contains("version"));
+        QCOMPARE(SharePack::sanitizeText(QString(QChar(0xa0)) + QChar(0xa1)), QString(QChar(0xa1)));
+    }
     void exportHandlesUnshippableEntries()
     {
         auto badHash = downloadable("mods/hash.jar");
