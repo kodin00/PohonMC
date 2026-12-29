@@ -1009,6 +1009,7 @@ class InstanceStaging : public Task {
         unsigned sleepTime = backoff();
         if (m_parent->commitStagedInstance(m_stagingPath, *m_child, m_child->group(), *m_child)) {
             m_backoffTimer.stop();
+            m_child->committed();
             // An update copies the files, so they are still there.
             m_parent->destroyStagingPath(m_stagingPath);
             emitSucceeded();

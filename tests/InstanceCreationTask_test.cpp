@@ -29,6 +29,7 @@
 
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
+#include "InstanceList.h"
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/flame/FlameInstanceCreationTask.h"
 #include "modplatform/modrinth/ModrinthInstanceCreationTask.h"
@@ -41,18 +42,24 @@ class UpdateTask : public InstanceCreationTask {
    public:
     std::function<bool(UpdateTask&)> onUpdate = [](UpdateTask&) { return false; };
     std::function<std::unique_ptr<MinecraftInstance>(UpdateTask&)> onCreate = [](UpdateTask&) { return nullptr; };
+    std::function<void(MinecraftInstance&)> onInstalled = [](MinecraftInstance&) {};
     int installedInstanceUpdates = 0;
 
     using InstanceCreationTask::emitAborted;
     using InstanceCreationTask::emitFailed;
     using InstanceCreationTask::m_shouldDeleteSaves;
+    using InstanceCreationTask::m_stagingPath;
     using InstanceCreationTask::scheduleToDelete;
     using InstanceCreationTask::setOverride;
 
    protected:
     bool updateInstance() override { return onUpdate(*this); }
     std::unique_ptr<MinecraftInstance> createInstance() override { return onCreate(*this); }
-    void updateInstalledInstance(MinecraftInstance& /*newInstance*/) override { installedInstanceUpdates++; }
+    void updateInstalledInstance(MinecraftInstance& newInstance) override
+    {
+        installedInstanceUpdates++;
+        onInstalled(newInstance);
+    }
 };
 
 }  // namespace
@@ -63,12 +70,67 @@ class InstanceCreationTaskTest : public QObject {
     std::unique_ptr<QTemporaryDir> m_dir;
     std::unique_ptr<INISettingsObject> m_globalSettings;
 
-    std::unique_ptr<MinecraftInstance> makeInstance() const
+    std::unique_ptr<MinecraftInstance> makeInstance() const { return makeInstance(m_dir->filePath("staging")); }
+
+    std::unique_ptr<MinecraftInstance> makeInstance(const QString& root) const
     {
-        const auto root = m_dir->filePath("staging");
         return std::make_unique<MinecraftInstance>(m_globalSettings.get(),
                                                    std::make_unique<INISettingsObject>(FS::PathCombine(root, "instance.cfg")), root);
     }
+
+    // In the game folder of the installed instance
+    QString installed(const QString& path) const { return m_dir->filePath("instances/one/minecraft/" + path); }
+
+    // An installed pack in a real instance list, and the task which updates it
+    struct Update {
+        std::unique_ptr<InstanceList> list;
+        std::unique_ptr<Task> staging;
+        UpdateTask* task = nullptr;
+    };
+
+    Update makeUpdate(const QStringList& oldFiles, const QStringList& newFiles) const
+    {
+        const auto root = m_dir->filePath("instances");
+        FS::write(FS::PathCombine(root, "one/instance.cfg"), "[General]\nConfigVersion=1.2\nInstanceType=OneSix\nname=Mine\n");
+        for (const auto& file : oldFiles) {
+            FS::write(installed(file), "old");
+        }
+
+        Update update;
+        update.list = std::make_unique<InstanceList>(m_globalSettings.get(), root);
+        update.list->loadList();
+        auto* instance = update.list->getInstanceById("one");
+        instance->setManagedPack("modrinth", "pack", "Pack", "v1", "1.0");
+
+        update.task = new UpdateTask;
+        update.task->setName("Pack");
+        update.task->onUpdate = [this, oldFiles](UpdateTask& self) {
+            self.setOverride(true, "one");
+            for (const auto& file : oldFiles) {
+                self.scheduleToDelete(nullptr, QDir(installed("")), file);
+            }
+            return false;
+        };
+        update.task->onCreate = [this, newFiles](UpdateTask& self) {
+            for (const auto& file : newFiles) {
+                FS::write(FS::PathCombine(self.m_stagingPath, "minecraft", file), "new");
+            }
+            auto created = makeInstance(self.m_stagingPath);
+            created->setManagedPack("modrinth", "pack", "Pack", "v2", "2.0");
+            created->setName("Pack 2.0");
+            return created;
+        };
+        update.task->onInstalled = [instance](MinecraftInstance& created) {
+            instance->setManagedPack(created.getManagedPackType(), created.getManagedPackID(), created.getManagedPackName(),
+                                     created.getManagedPackVersionID(), created.getManagedPackVersionName());
+        };
+        update.staging.reset(update.list->wrapInstanceTask(update.task));
+        return update;
+    }
+
+    // What the launcher reads after a restart
+    QString installedVersion() const { return makeInstance(m_dir->filePath("instances/one"))->getManagedPackVersionID(); }
+    QString installedName() const { return makeInstance(m_dir->filePath("instances/one"))->name(); }
 
    private slots:
     void init()
@@ -173,11 +235,132 @@ class InstanceCreationTaskTest : public QObject {
         task.start();
 
         QCOMPARE(task.getState(), Task::State::Succeeded);
+        QVERIFY(QFile::exists(oldMod));
+        QCOMPARE(task.installedInstanceUpdates, 0);
+
+        task.committed();
         QVERIFY(!QFile::exists(oldMod));
         QVERIFY(!QFile::exists(otherOldMod));
         QCOMPARE(task.installedInstanceUpdates, 1);
         QCOMPARE(task.warnings().size(), 1);
         QVERIFY2(task.warnings().first().contains(locked), qPrintable(task.warnings().first()));
+    }
+
+    void failedCommitKeepsOldFiles()
+    {
+        auto update = makeUpdate({ "mods/old.jar" }, { "mods/new.jar", "config/new.cfg" });
+        // Not a file of the pack, so it stays and is in the way of the new folder
+        FS::write(installed("config"), "mine");
+        QSignalSpy finished(update.staging.get(), &Task::finished);
+        update.staging->start();
+        QCOMPARE(finished.count(), 0);
+        QVERIFY(!update.staging->canAbort());
+        // Stands in for the four retries, without the time between them
+        for (int retry = 0; retry < 4; retry++) {
+            emit update.task->succeeded();
+        }
+
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(update.staging->getState(), Task::State::Failed);
+        QVERIFY(QFile::exists(installed("mods/old.jar")));
+        QCOMPARE(update.task->installedInstanceUpdates, 0);
+        QCOMPARE(installedVersion(), QString("v1"));
+        QCOMPARE(installedName(), QString("Mine"));
+    }
+
+    void committedUpdateReplacesOldFiles()
+    {
+        auto update =
+            makeUpdate({ "mods/old.jar", "mods/same.jar", "mods/Case.jar" }, { "mods/new.jar", "mods/same.jar", "mods/case.jar" });
+        // The user removed this one, so it is not there yet when the update looks for the files both versions have
+        QVERIFY(QFile::remove(installed("mods/same.jar")));
+        const auto onInstalled = update.task->onInstalled;
+        bool newFilesFirst = false;
+        update.task->onInstalled = [this, onInstalled, &newFilesFirst](MinecraftInstance& created) {
+            newFilesFirst = QFile::exists(installed("mods/new.jar"));
+            onInstalled(created);
+        };
+        update.staging->start();
+
+        QCOMPARE(update.staging->getState(), Task::State::Succeeded);
+        QVERIFY(newFilesFirst);
+        QVERIFY(!QFile::exists(installed("mods/old.jar")));
+        QCOMPARE(FS::read(installed("mods/new.jar")), QByteArray("new"));
+        QCOMPARE(FS::read(installed("mods/same.jar")), QByteArray("new"));
+        // One file, whether or not the file system sees a difference between the two names
+        QCOMPARE(FS::read(installed("mods/case.jar")), QByteArray("new"));
+        QCOMPARE(QDir(installed("mods")).entryList(QDir::Files).size(), 3);
+        QCOMPARE(update.staging->warnings(), QStringList());
+        QCOMPARE(installedVersion(), QString("v2"));
+        QCOMPARE(installedName(), QString("Mine"));
+    }
+
+    void fileCanBecomeAFolder()
+    {
+        auto update = makeUpdate({ "config/mod" }, { "config/mod/common.toml" });
+        update.staging->start();
+
+        QCOMPARE(update.staging->getState(), Task::State::Succeeded);
+        QCOMPARE(FS::read(installed("config/mod/common.toml")), QByteArray("new"));
+        QCOMPARE(update.staging->warnings(), QStringList());
+    }
+
+    void updateLeavesLinkedInstanceAlone_data()
+    {
+        QTest::addColumn<bool>("hardLink");
+
+        QTest::newRow("hard link") << true;
+        QTest::newRow("symbolic link") << false;
+    }
+
+    void updateLeavesLinkedInstanceAlone()
+    {
+        QFETCH(bool, hardLink);
+        auto update = makeUpdate({ "config/a.cfg" }, { "config/a.cfg" });
+        const auto linked = m_dir->filePath("other/a.cfg");
+        FS::write(linked, "old");
+        QVERIFY(QFile::remove(installed("config/a.cfg")));
+        FS::create_link link(linked, installed("config/a.cfg"));
+        if (!link.useHardLinks(hardLink)()) {
+            QSKIP("This kind of link can not be created here");
+        }
+        update.staging->start();
+
+        QCOMPARE(update.staging->getState(), Task::State::Succeeded);
+        QCOMPARE(FS::read(installed("config/a.cfg")), QByteArray("new"));
+        QCOMPARE(FS::read(linked), QByteArray("old"));
+    }
+
+    void readOnlyFileIsReplaced()
+    {
+        auto update = makeUpdate({ "options.txt" }, { "options.txt" });
+        const auto options = installed("options.txt");
+        QVERIFY(QFile::setPermissions(options, QFile::ReadOwner | QFile::ReadUser));
+        update.staging->start();
+
+        QCOMPARE(update.staging->getState(), Task::State::Succeeded);
+        QCOMPARE(FS::read(options), QByteArray("new"));
+    }
+
+    void leftoverFileIsAWarning()
+    {
+        auto update = makeUpdate({}, { "mods/new.jar" });
+        // Exists, but can not be removed like a file
+        const auto locked = installed("mods/locked.jar");
+        QVERIFY(QDir().mkpath(locked));
+        update.task->onUpdate = [this](UpdateTask& self) {
+            self.setOverride(true, "one");
+            self.scheduleToDelete(nullptr, QDir(installed("")), "mods/locked.jar");
+            return false;
+        };
+        QStringList warnings;
+        connect(update.staging.get(), &Task::succeeded, this, [&] { warnings = update.staging->warnings(); });
+        update.staging->start();
+
+        QCOMPARE(update.staging->getState(), Task::State::Succeeded);
+        QCOMPARE(warnings.size(), 1);
+        QVERIFY2(warnings.first().contains(locked), qPrintable(warnings.first()));
+        QCOMPARE(installedVersion(), QString("v2"));
     }
 
     void abortDuringUpdateStageIsReportedOnce()

@@ -74,6 +74,13 @@ bool InstanceImportTask::abort()
     return wasAborted;
 }
 
+void InstanceImportTask::committed()
+{
+    if (auto* creationTask = qobject_cast<InstanceTask*>(m_task.get())) {
+        creationTask->committed();
+    }
+}
+
 void InstanceImportTask::executeTask()
 {
     setAbortable(true);
