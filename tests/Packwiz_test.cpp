@@ -21,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/tasks/LocalResourceUpdateTask.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 
@@ -134,6 +135,39 @@ class PackwizTest : public QObject {
         QCOMPARE(Packwiz::V1::getIndexForMod(copyDir, "example").file_id, 4);
         QCOMPARE(Packwiz::V1::getIndexForMod(dir, "example").file_id, 3);
 #endif
+    }
+    void updateTaskFailsWhenMetadataIsNotSaved()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir dir(temp.path());
+        ModPlatform::IndexedPack pack{};
+        pack.provider = ModPlatform::ResourceProvider::FLAME;
+        pack.addonId = 1;
+        pack.slug = "example";
+        pack.name = "Example";
+        ModPlatform::IndexedVersion version{};
+        version.fileName = "example.jar";
+        version.fileId = 2;
+        LocalResourceUpdateTask saved(dir, pack, version);
+        saved.start();
+        QVERIFY(saved.wasSuccessful());
+
+        version.fileId = 0;
+        LocalResourceUpdateTask refused(dir, pack, version);
+        refused.start();
+        QVERIFY(refused.isFinished());
+        QVERIFY(!refused.wasSuccessful());
+
+        // A folder in the place of the file cannot be written on any system.
+        version.fileId = 3;
+        QVERIFY(QFile::remove(dir.absoluteFilePath("example.pw.toml")));
+        QVERIFY(dir.mkdir("example.pw.toml"));
+        LocalResourceUpdateTask unwritable(dir, pack, version);
+        unwritable.start();
+        QVERIFY(unwritable.isFinished());
+        QVERIFY(!unwritable.wasSuccessful());
+        QVERIFY(unwritable.failReason().contains(pack.name));
     }
     // Files taken from https://github.com/packwiz/packwiz-example-pack
     void loadFromFile_Modrinth()

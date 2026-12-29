@@ -144,11 +144,11 @@ auto V1::createModFormat([[maybe_unused]] const QDir& index_dir,
     return mod;
 }
 
-void V1::updateModIndex(const QDir& index_dir, Mod& mod)
+bool V1::updateModIndex(const QDir& index_dir, Mod& mod)
 {
     if (!mod.isValid()) {
         qCritical() << QString("Tried to update metadata of an invalid mod!");
-        return;
+        return false;
     }
 
     // Ensure the corresponding mod's info exists, and create it if not
@@ -161,7 +161,7 @@ void V1::updateModIndex(const QDir& index_dir, Mod& mod)
         case (ModPlatform::ResourceProvider::FLAME):
             if (mod.file_id.toInt() == 0 || mod.project_id.toInt() == 0) {
                 qCritical() << QString("Did not write file %1 because missing information!").arg(normalized_fname);
-                return;
+                return false;
             }
             update = toml::table{
                 { "file-id", mod.file_id.toInt() },
@@ -171,7 +171,7 @@ void V1::updateModIndex(const QDir& index_dir, Mod& mod)
         case (ModPlatform::ResourceProvider::MODRINTH):
             if (mod.mod_id().toString().isEmpty() || mod.version().toString().isEmpty()) {
                 qCritical() << QString("Did not write file %1 because missing information!").arg(normalized_fname);
-                return;
+                return false;
             }
             update = toml::table{
                 { "mod-id", mod.mod_id().toString().toStdString() },
@@ -236,7 +236,9 @@ void V1::updateModIndex(const QDir& index_dir, Mod& mod)
         FS::write(indexPath, QByteArray::fromStdString(ss.str()));
     } catch (const Exception& e) {
         qCritical() << "Could not write mod metadata" << normalized_fname << "error:" << e.cause();
+        return false;
     }
+    return true;
 }
 
 void V1::deleteModIndex(const QDir& index_dir, QString& mod_slug)
