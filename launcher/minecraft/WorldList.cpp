@@ -36,10 +36,12 @@
 #include "WorldList.h"
 
 #include <FileSystem.h>
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDirIterator>
 #include <QFileSystemWatcher>
 #include <QMimeData>
+#include <QPointer>
 #include <QString>
 #include <QThreadPool>
 #include <QUrl>
@@ -414,21 +416,24 @@ int64_t calculateWorldSize(const QFileInfo& file)
 
 void WorldList::loadWorldsAsync()
 {
+    // The list can be destroyed while the worker threads are busy, so they must not touch it.
+    // The guard is only read on the GUI thread, where the list is destroyed as well.
+    QPointer<WorldList> guard(this);
     for (int i = 0; i < m_worlds.size(); ++i) {
         auto file = m_worlds.at(i).container();
         int row = i;
-        QThreadPool::globalInstance()->start([this, file, row]() mutable {
+        QThreadPool::globalInstance()->start([guard, file, row]() {
             auto size = calculateWorldSize(file);
 
             QMetaObject::invokeMethod(
-                this,
-                [this, size, row, file]() {
-                    if (row < m_worlds.size() && m_worlds[row].container() == file) {
-                        m_worlds[row].setSize(size);
+                qApp,
+                [guard, size, row, file]() {
+                    if (guard && row < guard->m_worlds.size() && guard->m_worlds[row].container() == file) {
+                        guard->m_worlds[row].setSize(size);
 
                         // Notify views
-                        QModelIndex modelIndex = index(row, SizeColumn);
-                        emit dataChanged(modelIndex, modelIndex, { SizeRole });
+                        QModelIndex modelIndex = guard->index(row, SizeColumn);
+                        emit guard->dataChanged(modelIndex, modelIndex, { SizeRole });
                     }
                 },
                 Qt::QueuedConnection);

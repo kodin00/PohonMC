@@ -81,6 +81,36 @@ class WorldTest : public QObject {
         QVERIFY(destroyed);
 #endif
     }
+
+    void test_sizeIsCalculated()
+    {
+        QTemporaryDir saves;
+        createWorld(saves.filePath("A"), "Alpha");
+        WorldList list(saves.path(), nullptr);
+        QVERIFY(list.update());
+        QTRY_COMPARE_WITH_TIMEOUT(list.allWorlds().at(0).bytes(), int64_t(levelDat("Alpha").size()), 15000);
+    }
+
+    void test_sizeCalculationOutlivesList()
+    {
+        QTemporaryDir saves;
+        createWorld(saves.filePath("A"), "Alpha");
+
+        // Occupy the only pool thread so the calculation cannot start before the list is gone.
+        auto* pool = QThreadPool::globalInstance();
+        const int oldThreadCount = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore gate;
+        pool->start([&gate] { gate.acquire(); });
+        {
+            WorldList list(saves.path(), nullptr);
+            list.update();
+        }
+        gate.release();
+        pool->waitForDone();
+        pool->setMaxThreadCount(oldThreadCount);
+        QCoreApplication::processEvents();
+    }
 };
 
 QTEST_GUILESS_MAIN(WorldTest)
