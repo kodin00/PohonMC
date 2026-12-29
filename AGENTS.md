@@ -70,7 +70,7 @@ Tests are QtTest executables in `tests/` (`*_test.cpp`, fixtures in `tests/testd
 | `server/share-codes/` | The share code service: a Node program without dependencies, shipped as a container image. `SPEC.md` is its contract with the launcher and Pohon Craft (miho); keep `fixtures/` identical to miho's copy. |
 | `docs/` | GitHub Pages site deployed by `.github/workflows/pages.yml`. `docs/feed/feed.xml` is the Atom feed the launcher's news bar reads (`Launcher_NEWS_RSS_URL`). |
 | `nix/`, `flake.nix` | Nix packaging. |
-| `.github/workflows/` | CI: `build.yml` (main build; runs ctest on Linux, macOS, and Windows), `clang-format.yml` (changed lines only), `clang-tidy.yml`, `markdown.yml` (markdownlint on PRs), `share-codes.yml` (share code service: tests, image smoke test, and image publishing from `develop`), `container.yml`, `nix.yml`, `pages.yml`, `release.yml`. Third-party actions are pinned to commit SHAs with the tag in a trailing comment. |
+| `.github/workflows/` | CI: `unit-tests.yml` (ctest on Linux; the only workflow that tests a pull request), `build.yml` (main build after pushes to `develop` and `release-*`; runs ctest on Linux, macOS, and Windows), `clang-format.yml` (changed lines only), `clang-tidy.yml`, `markdown.yml` (markdownlint on PRs), `share-codes.yml` (share code service: tests, image smoke test, and image publishing from `develop`), `container.yml`, `nix.yml`, `pages.yml`, `release.yml`. Third-party actions are pinned to commit SHAs with the tag in a trailing comment. |
 
 ## Fork-specific facts
 
