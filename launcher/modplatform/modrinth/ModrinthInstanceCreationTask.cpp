@@ -68,6 +68,8 @@ bool ModrinthCreationTask::updateInstance()
 
     QString indexPath = FS::PathCombine(m_stagingPath, "modrinth.index.json");
     if (!parseManifest(indexPath, m_files, true, false)) {
+        // createInstance() only reads the index again, and reports what is wrong with it, when there are no files yet
+        m_files.clear();
         return false;
     }
 
