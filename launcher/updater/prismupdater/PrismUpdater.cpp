@@ -809,7 +809,12 @@ void PrismUpdaterApp::clearUpdateLog()
 void PrismUpdaterApp::logUpdate(const QString& msg)
 {
     qDebug() << qUtf8Printable(msg);
-    FS::append(m_updateLogPath, QStringLiteral("%1\n").arg(msg).toUtf8());
+    try {
+        FS::append(m_updateLogPath, QStringLiteral("%1\n").arg(msg).toUtf8());
+    } catch (const FS::FileSystemException& err) {
+        // the update must not stop half way because of its log
+        qWarning() << "Failed to write the update log:" << err.cause();
+    }
 }
 
 std::tuple<QDateTime, QString, QString, QString, QString> read_lock_File(const QString& path)
