@@ -142,4 +142,4 @@ See [share-codes.md](share-codes.md#when-something-fails).
 - The log of the run in which it happened, copied with the function in the launcher.
 - For a problem with the game: does it happen without mods?
 
-Never ask for `accounts.json`.
+Never ask for `accounts.json`, `accounts.json.broken` or `accounts-old.json`.

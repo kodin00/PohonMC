@@ -59,6 +59,15 @@ The name of the variable is built from `BuildConfig.LAUNCHER_NAME`. Other variab
 | `qtlogging.ini` | Optional. Your own logging rules. See [debugging.md](debugging.md#logging-categories). | no |
 | `<name>_nomigrate.txt` | The user does not want to be asked about data from that launcher. | no |
 
+The launcher does not overwrite an account list or a group file which it could not read completely. Before it saves the next time, it renames the old file and then writes a new one.
+
+| File | Set aside when |
+| --- | --- |
+| `accounts.json.broken` | `accounts.json` could not be opened or parsed, or one of its accounts could not be loaded. It holds login tokens: never share it. |
+| `instgroups.json.broken`, in the instance folder | `instgroups.json` could not be read or parsed, or its format is unknown. |
+
+A number in brackets follows when the name is taken, as in `accounts.json.broken(1)`. When the file cannot be renamed, nothing is saved. The launcher never reads these files again, so whoever wants the content back must repair it by hand. An account list of an unknown format version is renamed to `accounts-old.json` as soon as it is read, and holds tokens too.
+
 The user can move `instances`, `mods`, `icons`, `skins` and `java` with the settings `InstanceDir`, `CentralModsDir`, `IconsDir`, `SkinsDir` and `JavaDir`. Always read the setting. A path which you build from the name `instances` is wrong for these users. While an instance runs, a change of `InstanceDir` is only saved. The launcher uses the new folder from the next start on.
 
 ## Settings
