@@ -103,8 +103,8 @@ See [mod-platforms.md](mod-platforms.md#add-a-source-for-modpacks-only). The pag
 | Page | Appears when |
 | --- | --- |
 | `LanguageWizardPage` | no language is chosen |
-| `JavaWizardPage` | Java is not found, or the name of the computer has changed |
-| `AutoJavaWizardPage` | the user was not asked yet about automatic Java downloads |
+| `JavaWizardPage` | Java is not found, or the name of the computer has changed. Never when the setting `AutomaticJavaDownload` or `IgnoreJavaWizard` is on |
+| `AutoJavaWizardPage` | the user was not asked yet about automatic Java downloads, `AutomaticJavaDownload` and `AutomaticJavaSwitch` are off, and `JavaWizardPage` is not shown. Only in builds which can download Java |
 | `PasteWizardPage` | an old setting for the upload of logs is still there |
 | `ThemeWizardPage` | the chosen theme or icon theme does not exist |
 | `LoginWizardPage` | there is no account, and the Microsoft login is available |
