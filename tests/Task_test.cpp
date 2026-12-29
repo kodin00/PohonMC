@@ -1,14 +1,19 @@
+#include <QFile>
+#include <QLoggingCategory>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
 
+#include <net/Logging.h>
 #include <tasks/ConcurrentTask.h>
 #include <tasks/MultipleOptionsTask.h>
 #include <tasks/SequentialTask.h>
 #include <tasks/Task.h>
 
 #include <array>
+#include <functional>
 #include <memory>
 
 /* Does nothing. Only used for testing. */
@@ -384,6 +389,20 @@ class TaskTest : public QObject {
 
         task.start();
         abortAndVerify(task);
+    }
+
+    void test_installedLogRulesKeepWarnings()
+    {
+        QFile rules(QFINDTESTDATA("../launcher/qtlogging.ini"));
+        QVERIFY(rules.open(QIODevice::ReadOnly));
+        const auto restore = qScopeGuard([] { QLoggingCategory::setFilterRules({}); });
+        QLoggingCategory::setFilterRules(QString::fromUtf8(rules.readAll()));
+
+        for (const auto& category : { std::cref(taskLogC()), std::cref(taskMetaCacheLogC()) }) {
+            QVERIFY2(!category.get().isDebugEnabled(), category.get().categoryName());
+            QVERIFY2(category.get().isWarningEnabled(), category.get().categoryName());
+            QVERIFY2(category.get().isCriticalEnabled(), category.get().categoryName());
+        }
     }
 
     void test_stackOverflowInConcurrentTask()
