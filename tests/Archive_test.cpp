@@ -209,6 +209,24 @@ class ArchiveTest : public QObject {
         QCOMPARE(reader.getFiles(), QStringList({ "a.txt", "b.txt", "c.txt" }));
         QVERIFY(reader.goToFile("c.txt"));
     }
+
+    void test_extractDir_failsOnWrongChecksum()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString zip = tempDir.filePath("pack.zip");
+        const QString target = tempDir.filePath("out");
+        QVERIFY(QDir().mkpath(target));
+        QVERIFY(writeZip(zip, { { "a.txt", "contents a" }, { "b.txt", "contents b" } }));
+        auto data = readFile(zip);
+        const auto centralHeader = data.indexOf(QByteArray("PK\x01\x02", 4));
+        QVERIFY(centralHeader > 0);
+        data[centralHeader + 16] = static_cast<char>(~data.at(centralHeader + 16));
+        FS::write(zip, data);
+
+        QVERIFY(!MMCZip::extractDir(zip, target).has_value());
+        QCOMPARE(filesIn(target), QStringList());
+    }
 };
 
 QTEST_GUILESS_MAIN(ArchiveTest)

@@ -205,7 +205,8 @@ bool ArchiveReader::File::writeFile(archive* out, const QString& targetFileName,
     }
     if (archive_entry_size(m_entry) > 0) {
         auto r = copy_data(m_archive.get(), out, notBlock);
-        if (r < ARCHIVE_WARN) {
+        // Warnings count as well: a wrong checksum is only a warning, and the block it was reported for has not been written.
+        if (r < ARCHIVE_OK) {
             if (!notBlock) {
                 // Close the incomplete file and do not leave it behind.
                 archive_write_finish_entry(out);
