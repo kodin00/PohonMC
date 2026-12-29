@@ -92,7 +92,9 @@ Nearly all C++ code goes into one static library, `Launcher_logic`. The program 
 
 Then `main()` looks at `status()`. `Failed` ends the program with code 1. `Succeeded` ends it with code 0, for example because another launcher took over. In the other cases it starts the event loop.
 
-`Application::performMainStartupAction()` is the last part. It runs directly, or after the wizard is finished. It launches the instance from `--launch`, opens the editor for `--show`, or shows the main window. Then it creates the updater, empties `.tmp` in the instance folder and imports the addresses from the command line. Only from here on is the status `Initialized`.
+`Application::performMainStartupAction()` is the last part. It runs directly, or after the wizard is finished. It launches the instance from `--launch`, opens the editor for `--show`, or shows the main window. Then it creates the updater, empties `.tmp` in the instance folder and imports the addresses from the command line. From here on the status is `Initialized`.
+
+The part after "Then" does not always run. A start with `--launch` ends before it, unless `--show-window` is given, and so does a start with `--show` when the editor opens. Do not put clean-up which must always happen at the end of this function.
 
 ### Consequences
 
@@ -101,7 +103,7 @@ Then `main()` looks at `status()`. `Failed` ends the program with code 1. `Succe
 - Until the status is `Initialized`, messages from a second launcher are dropped with "It will be ignored" in the log. The only exception is the answer of a browser login.
 - A second launcher is recognised by data directory and version together. Two different versions can run at the same time on the same directory, and each can overwrite the settings which the other has saved.
 - `metadataIndex()` and `javalist()` are created at the first call, so the order does not matter for them.
-- `updater()` is null when the updates are turned off.
+- `updater()` is null when the updates are turned off, when the updater program is not installed, and after a start with `--launch` or `--show`. Always check it.
 
 ## The Application object
 
