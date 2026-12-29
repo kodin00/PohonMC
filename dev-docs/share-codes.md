@@ -36,7 +36,7 @@ sequenceDiagram
     participant P as Pohon Craft
     participant M as Modrinth, CurseForge
 
-    A->>M: which files are known? (by hash)
+    A->>M: which of the files without a known address do you have? (Modrinth only, by hash)
     A->>S: POST manifest
     S->>S: validate
     S-->>A: PM code
@@ -53,7 +53,7 @@ sequenceDiagram
 ### Make a code
 
 1. The user chooses "Share Modpack" in the main window or on the page for mods. `SharePackDialog::showForInstance` runs.
-2. `SharePackExportTask` builds the manifest. It uses `ModrinthPackExportTask` to find the known files. A mod which no provider knows becomes a manual file, marked with `pohonManualDownload`.
+2. `SharePackExportTask` builds the manifest. It uses `ModrinthPackExportTask` to find an address for each mod. The address comes from the index of the pack from which the instance was made, if the file has not changed, or from the metadata in `mods/.index`. Only the remaining files are looked up, at Modrinth and by their hash. CurseForge is not asked, so a mod from there needs its metadata. A mod without an address becomes a manual file, marked with `pohonManualDownload`. This also happens when Modrinth does not answer. The user then sees a warning.
 3. `SharePack::sanitizeForExport` cleans names and paths, so that the result passes the validation. An unusual file name costs one entry, not the whole code.
 4. In the dialog, the user says for each mod whether the server needs it. The answers are kept in `mods/.pohon-server-requirements.json` in the instance.
 5. `ShareCodeCreateTask` validates the manifest again, sends it, and reads the code from the answer.
@@ -164,6 +164,6 @@ The Nix build runs the tests of the launcher too. `nix/unwrapped.nix` lists the 
 | The code is unknown or has expired | HTTP 404. Snapshot codes end after 7 days |
 | Too many requests | HTTP 429. The service has limits per address and per day, see the README of the service |
 | The service refuses a new code | HTTP 422. The validators of the launcher and the service disagree. The reason is in the answer and in the log of the launcher |
-| A mod is marked as missing | The mod was not found at Modrinth or CurseForge when the code was made |
+| A mod is marked as missing | When the code was made, the mod had no metadata with an allowed address, and Modrinth did not know the file or did not answer. For a mod from CurseForge, look for its file in `mods/.index` and at the setting `ModMetadataDisabled` |
 
 The texts for each HTTP status are in `SharePack::createErrorMessage` and `SharePack::fetchErrorMessage`.
