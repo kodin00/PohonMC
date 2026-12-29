@@ -65,7 +65,8 @@ IconList::IconList(const QStringList& builtinPaths, const QString& path, QObject
 
     m_watcher.reset(new QFileSystemWatcher());
     m_isWatching = false;
-    connect(m_watcher.get(), &QFileSystemWatcher::directoryChanged, this, &IconList::directoryChanged);
+    // the watcher reports subfolders as well, but directoryChanged() makes its argument the new root
+    connect(m_watcher.get(), &QFileSystemWatcher::directoryChanged, this, [this] { directoryChanged(m_dir.absolutePath()); });
     connect(m_watcher.get(), &QFileSystemWatcher::fileChanged, this, &IconList::fileChanged);
 
     directoryChanged(path);
@@ -347,7 +348,9 @@ void IconList::installIcon(const QString& file, const QString& name)
         return;
 
     QString target = FS::PathCombine(getDirectory(), name.isEmpty() ? fileinfo.fileName() : name);
-    QFile::copy(file, target);
+    QFile source(file);
+    if (!source.copy(target))
+        qWarning() << "Failed to install icon" << file << "to" << target << "reason:" << source.errorString();
 }
 
 bool IconList::iconFileExists(const QString& key) const

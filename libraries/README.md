@@ -16,13 +16,13 @@ It does the following:
 
 - Waits for a launch script on stdin.
 - Consumes the launch script you feed it.
-- Proceeds with launch when it gets the `launcher` command.
+- Proceeds with launch when it gets the `launch` command.
 
 If "abort" is sent, the process will exit.
 
 This means the process is essentially idle until the final command is sent. You can, for example, attach a profiler before you send it.
 
-The `standard` and `legacy` launchers are available.
+The script's `launcher` line selects which implementation runs: `standard` or `legacy`.
 
 - `standard` can handle launching any Minecraft version, at the cost of some extra features `legacy` enables (custom window icon and title).
 - `legacy` is intended for use with Minecraft versions < 1.6 and is deprecated.
@@ -57,6 +57,7 @@ windowParams 854x480
 userName CENSORED
 sessionId token:CENSORED:CENSORED
 launcher standard
+launch
 ```
 
 Available under `GPL-3.0-only` (with classpath exception), sublicensed from its original `Apache-2.0` codebase
@@ -65,7 +66,7 @@ Available under `GPL-3.0-only` (with classpath exception), sublicensed from its 
 
 libnbt++ is a free C++ library for Minecraft's file format Named Binary Tag (NBT). It can read and write compressed and uncompressed NBT files and provides a code interface for working with NBT data.
 
-See [github repo](https://github.com/ljfa-ag/libnbtplusplus).
+This is a Git submodule of the [PrismLauncher fork](https://github.com/PrismLauncher/libnbtplusplus), so run `git submodule update --init` after cloning. The Nix build fetches it as a flake input instead.
 
 Available either under LGPL version 3 or later.
 
@@ -89,14 +90,6 @@ Color functions extracted from [KGuiAddons](https://inqlude.org/libraries/kguiad
 
 Available either under LGPL version 2.1 or later.
 
-## tomlplusplus
-
-A TOML language parser. Used by Forge 1.14+ to store mod metadata.
-
-See [github repo](https://github.com/marzer/tomlplusplus).
-
-Licenced under the MIT licence.
-
 ## qdcss
 
 A quick and dirty css parser, used by NilLoader to store mod metadata.
@@ -104,3 +97,7 @@ A quick and dirty css parser, used by NilLoader to store mod metadata.
 Translated (and heavily trimmed down) from [the original Java code](https://github.com/unascribed/NilLoader/blob/trunk/src/main/java/nilloader/api/lib/qdcss/QDCSS.java) from NilLoader
 
 Licensed under LGPL version 3.
+
+## Libraries which are not in this folder
+
+tomlplusplus, the TOML parser which reads mod metadata of Forge 1.14 and newer, is not bundled. CMake expects version 3.2.0 or newer from the system or from vcpkg (`vcpkg.json`).

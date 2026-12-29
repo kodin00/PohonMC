@@ -195,17 +195,19 @@ class DataMigrationTest : public QObject {
     void test_sameLayoutFilter()
     {
         auto filter = DataMigration::sameLayoutDataFilter(CONFIG_FILES);
-        for (auto path : { "pohonmc.cfg", "elyprismlauncher.cfg", "accounts.json", "instances/a/instance.cfg", "icons/x.png",
-                           "libraries/a.jar", "assets/indexes/1.json", "skins/s.png", "java/jre/bin/java", "catpacks/c.png",
-                           "iconthemes/t/x.svg", "themes/t/theme.json", "logs/PohonMCLauncher-0.log", "Prism Launcher_nomigrate.txt" })
+        for (auto path :
+             { "pohonmc.cfg", "elyprismlauncher.cfg", "accounts.json", "instances/a/instance.cfg", "icons/x.png", "libraries/a.jar",
+               "assets/indexes/1.json", "skins/s.png", "java/jre/bin/java", "catpacks/c.png", "iconthemes/t/x.svg", "themes/t/theme.json",
+               "logs/PohonMCLauncher-0.log", "Prism Launcher_nomigrate.txt", "translations/mmc_de.qm", "translations/index_v2.json" })
             QVERIFY2(filter(path), path);
-        for (auto path : { "cache/x", "meta/index.json", "metacache", "translations/x.qm", "prismlauncher.cfg", "instances_nomigrate/x",
+        for (auto path : { "cache/x", "meta/index.json", "metacache", "prismlauncher.cfg", "instances_nomigrate/x",
                            "sub/PolyMC_nomigrate.txt", "PohonMCLauncher.migration.lock" })
             QVERIFY2(!filter(path), path);
 
         auto upstream = DataMigration::launcherDataFilter(CONFIG_FILES);
         QVERIFY(upstream("instances/a/instance.cfg"));
         QVERIFY(!upstream("skins/s.png"));
+        QVERIFY(!upstream("translations/mmc_de.qm"));
         QVERIFY(!upstream("PolyMC_nomigrate.txt"));
     }
 
@@ -217,6 +219,7 @@ class DataMigrationTest : public QObject {
         QVERIFY(writeFile(FS::PathCombine(m_legacy, "accounts.json"), "{}"));
         QVERIFY(writeFile(FS::PathCombine(m_legacy, "instances", "My Pack", "instance.cfg"), "name=My Pack"));
         QVERIFY(writeFile(FS::PathCombine(m_legacy, "Prism Launcher_nomigrate.txt"), ""));
+        QVERIFY(writeFile(FS::PathCombine(m_legacy, "translations", "mmc_de.qm"), "german"));
         QVERIFY(writeFile(FS::PathCombine(m_legacy, "cache", "big.bin"), "cache"));
         const auto before = snapshot(m_legacy);
         QCOMPARE(decide(), LegacyDataAction::OfferCopy);
@@ -236,12 +239,13 @@ class DataMigrationTest : public QObject {
         QCOMPARE(readFile(FS::PathCombine(m_default, OWN_CONFIG)), QByteArray("own settings"));
         QCOMPARE(readFile(FS::PathCombine(m_default, LEGACY_CONFIG)), QByteArray("legacy settings"));
         QCOMPARE(readFile(FS::PathCombine(m_default, "instances", "My Pack", "instance.cfg")), QByteArray("name=My Pack"));
+        QCOMPARE(readFile(FS::PathCombine(m_default, "translations", "mmc_de.qm")), QByteArray("german"));
         QVERIFY(QFileInfo::exists(FS::PathCombine(m_default, "accounts.json")));
         QVERIFY(QFileInfo::exists(FS::PathCombine(m_default, "Prism Launcher_nomigrate.txt")));
         QVERIFY(!QFileInfo::exists(FS::PathCombine(m_default, "cache")));
     }
 
-    // FS::copy only reports the last file's result; the task must still fail when an earlier file could not be copied.
+    // The task must fail when any file could not be copied, not only the last one.
     void test_task_failsWhenAnyFileFails()
     {
 #ifdef Q_OS_WIN

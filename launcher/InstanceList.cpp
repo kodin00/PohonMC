@@ -47,6 +47,8 @@
 #include <QStack>
 #include <QTimer>
 #include <QUuid>
+#include <algorithm>
+#include <filesystem>
 
 #include "BaseInstance.h"
 #include "ExponentialSeries.h"
@@ -54,6 +56,7 @@
 
 #include "InstanceTask.h"
 #include "NullInstance.h"
+#include "StringUtils.h"
 #include "WatchLock.h"
 #include "minecraft/MinecraftInstance.h"
 #include "settings/INISettingsObject.h"
@@ -77,6 +80,11 @@ InstanceList::InstanceList(SettingsObject* settings, const QString& instDir, QOb
 
     // NOTE: canonicalPath requires the path to exist. Do not move this above the creation block!
     m_instDir = QDir(instDir).canonicalPath();
+    if (m_instDir.isEmpty()) {
+        // An empty path would mean the current directory.
+        m_instDir = QDir(instDir).absolutePath();
+        qCritical() << "Could not create the instance folder" << m_instDir;
+    }
     m_watcher = new QFileSystemWatcher(this);
     connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, &InstanceList::instanceDirContentsChanged);
     m_watcher->addPath(m_instDir);
@@ -333,15 +341,10 @@ bool InstanceList::trashInstance(const InstanceId& id)
         return false;
     }
 
-    QString cachedGroupId = m_instanceGroupIndex[id];
+    const QString cachedGroupId = m_instanceGroupIndex.value(id);
 
     qDebug() << "Will trash instance" << id;
     QString trashedLoc;
-
-    if (m_instanceGroupIndex.remove(id)) {
-        decreaseGroupCount(cachedGroupId);
-        saveGroupList();
-    }
 
     if (!FS::trash(inst->instanceRoot(), &trashedLoc)) {
         qWarning() << "Trash of instance" << id << "has not been completely successful...";
@@ -350,6 +353,11 @@ bool InstanceList::trashInstance(const InstanceId& id)
 
     qDebug() << "Instance" << id << "has been trashed by the launcher.";
     m_trashHistory.push({ id, inst->instanceRoot(), trashedLoc, cachedGroupId });
+
+    if (m_instanceGroupIndex.remove(id)) {
+        decreaseGroupCount(cachedGroupId);
+        saveGroupList();
+    }
 
     // Also trash all of its shortcuts; we remove the shortcuts if trash fails since it is invalid anyway
     for (const auto& [name, filePath, target] : inst->shortcuts()) {
@@ -383,7 +391,7 @@ bool InstanceList::undoTrashInstance()
         return true;
     }
 
-    auto top = m_trashHistory.pop();
+    auto top = m_trashHistory.top();
 
     while (QDir(top.path).exists()) {
         top.id += "1";
@@ -392,8 +400,13 @@ bool InstanceList::undoTrashInstance()
 
     if (!QFile(top.trashPath).rename(top.path)) {
         qWarning() << "Moving" << top.trashPath << "back to" << top.path << "failed!";
+        // Allow another attempt, unless the trash was emptied. Such an entry would block the older ones forever.
+        if (!QFileInfo::exists(top.trashPath)) {
+            m_trashHistory.pop();
+        }
         return false;
     }
+    m_trashHistory.pop();
     qDebug() << "Moving" << top.trashPath << "back to" << top.path;
 
     bool ok = true;
@@ -428,13 +441,6 @@ void InstanceList::deleteInstance(const InstanceId& id)
         return;
     }
 
-    QString cachedGroupId = m_instanceGroupIndex[id];
-
-    if (m_instanceGroupIndex.remove(id)) {
-        decreaseGroupCount(cachedGroupId);
-        saveGroupList();
-    }
-
     qDebug() << "Will delete instance" << id;
     if (!FS::deletePath(inst->instanceRoot())) {
         qWarning() << "Deletion of instance" << id << "has not been completely successful...";
@@ -442,6 +448,12 @@ void InstanceList::deleteInstance(const InstanceId& id)
     }
 
     qDebug() << "Instance" << id << "has been deleted by the launcher.";
+
+    const QString groupId = m_instanceGroupIndex.value(id);
+    if (m_instanceGroupIndex.remove(id)) {
+        decreaseGroupCount(groupId);
+        saveGroupList();
+    }
 
     for (const auto& [name, filePath, target] : inst->shortcuts()) {
         if (!FS::deletePath(filePath)) {
@@ -715,6 +727,18 @@ void InstanceList::saveGroupList()
     }
     WatchLock foo(m_watcher, m_instDir);
     QString groupFileName = m_instDir + "/instgroups.json";
+
+    // Never overwrite groups that could not be read. They may still be recoverable by hand.
+    if (m_groupFileUnreadable && QFile::exists(groupFileName)) {
+        const QString brokenPath = FS::PathCombine(m_instDir, FS::DirNameFromString("instgroups.json.broken", m_instDir));
+        if (!QFile::rename(groupFileName, brokenPath)) {
+            qCritical() << "Not saving groups because the unreadable group file" << groupFileName << "could not be moved to" << brokenPath;
+            return;
+        }
+        qWarning() << "The unreadable group file was moved to" << brokenPath;
+    }
+    m_groupFileUnreadable = false;
+
     QMap<QString, QSet<QString>> reverseGroupMap;
     for (auto iter = m_instanceGroupIndex.begin(); iter != m_instanceGroupIndex.end(); iter++) {
         const QString& id = iter.key();
@@ -776,6 +800,8 @@ void InstanceList::loadGroupList()
     if (!QFileInfo(groupFileName).exists())
         return;
 
+    m_groupFileUnreadable = true;
+
     QByteArray jsonData;
     try {
         jsonData = FS::read(groupFileName);
@@ -813,6 +839,7 @@ void InstanceList::loadGroupList()
         return;
     }
 
+    m_groupFileUnreadable = false;
     m_instanceGroupIndex.clear();
     m_groupNameCache.clear();
 
@@ -874,16 +901,43 @@ void InstanceList::instanceDirContentsChanged(const QString& path)
 
 void InstanceList::on_InstFolderChanged([[maybe_unused]] const Setting& setting, QVariant value)
 {
+    // NOTE: canonicalPath requires the path to exist, so create the folder first, like the constructor does.
+    if (!QDir::current().exists(value.toString())) {
+        QDir::current().mkpath(value.toString());
+    }
     QString newInstDir = QDir(value.toString()).canonicalPath();
+    if (newInstDir.isEmpty()) {
+        qCritical() << "Could not create the instance folder" << value.toString() << "- still using" << m_instDir;
+        return;
+    }
     if (newInstDir != m_instDir) {
+        // A launch does not survive the destruction of its instance.
+        if (std::ranges::any_of(m_instances, [](const auto& instance) { return instance->isRunning(); })) {
+            qWarning() << "An instance is running, so the instance folder" << newInstDir << "is used from the next start - still using"
+                       << m_instDir;
+            return;
+        }
         if (m_groupsLoaded) {
             saveGroupList();
         }
+        // The new folder may not have a readable group file that replaces these.
+        m_instanceGroupIndex.clear();
+        m_groupNameCache.clear();
+        m_collapsedGroups.clear();
+        m_watcher->removePath(m_instDir);
         m_instDir = newInstDir;
+        m_watcher->addPath(m_instDir);
         m_groupsLoaded = false;
-        beginRemoveRows(QModelIndex(), 0, count());
-        m_instances.erase(m_instances.begin(), m_instances.end());
-        endRemoveRows();
+        m_groupFileUnreadable = false;
+        if (count() > 0) {
+            // Let open windows close before their instances are destroyed.
+            for (auto& instance : m_instances) {
+                instance->invalidate();
+            }
+            beginRemoveRows(QModelIndex(), 0, count() - 1);
+            m_instances.clear();
+            endRemoveRows();
+        }
         emit instancesChanged();
     }
 }
@@ -957,12 +1011,16 @@ class InstanceStaging : public Task {
         unsigned sleepTime = backoff();
         if (m_parent->commitStagedInstance(m_stagingPath, *m_child, m_child->group(), *m_child)) {
             m_backoffTimer.stop();
+            m_child->committed();
+            // An update copies the files, so they are still there.
+            m_parent->destroyStagingPath(m_stagingPath);
             emitSucceeded();
             return;
         }
         // we actually failed, retry?
         if (sleepTime == maxBackoff) {
             m_backoffTimer.stop();
+            m_parent->destroyStagingPath(m_stagingPath);
             emitFailed(tr("Failed to commit instance, even after multiple retries. It is being blocked by something."));
             return;
         }
@@ -1024,6 +1082,31 @@ QString InstanceList::getStagedInstancePath()
     return result;
 }
 
+// Copies the new version of a pack over the installed instance. Game files come first, because they are the most likely to be in use.
+// The index of the pack comes last: the next update compares with it to find the files to replace, so it must not be there after a
+// commit which failed halfway.
+static bool overrideInstance(const QString& instanceRoot, const QString& stagingPath)
+{
+    auto entries = QDir(stagingPath)
+                       .entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name);
+    std::stable_partition(entries.begin(), entries.end(),
+                          [](const QFileInfo& entry) { return entry.fileName() != "flame" && entry.fileName() != "mrpack"; });
+
+    return std::all_of(entries.begin(), entries.end(), [&instanceRoot](const QFileInfo& entry) {
+        const auto target = FS::PathCombine(instanceRoot, entry.fileName());
+        if (entry.isDir()) {
+            return FS::overrideFolder(target, entry.filePath());
+        }
+        std::error_code err;
+        std::filesystem::copy_file(StringUtils::toStdString(entry.filePath()), StringUtils::toStdString(target),
+                                   std::filesystem::copy_options::overwrite_existing, err);
+        if (err) {
+            qCritical() << "Could not replace" << target << ":" << QString::fromStdString(err.message());
+        }
+        return !err;
+    });
+}
+
 bool InstanceList::commitStagedInstance(const QString& path,
                                         const InstanceName& instanceName,
                                         QString groupName,
@@ -1049,7 +1132,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
         QString destination = FS::PathCombine(m_instDir, instID);
 
         if (should_override) {
-            if (!FS::overrideFolder(destination, path)) {
+            if (!overrideInstance(destination, path)) {
                 qWarning() << "Failed to override" << path << "to" << destination;
                 return false;
             }

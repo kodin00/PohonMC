@@ -54,6 +54,14 @@ void JavaChecker::executeTask()
 
     if (checkerJar.isEmpty()) {
         qDebug() << "Java checker library could not be found. Please check your installation.";
+        Result result = {
+            m_path,
+            m_id,
+        };
+        result.errorLog = tr("Java checker library could not be found. Please check your installation.");
+        result.validity = Result::Validity::Errored;
+        emit checkFinished(result);
+        emitSucceeded();
         return;
     }
 #ifdef Q_OS_WIN
@@ -178,22 +186,20 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
 
 void JavaChecker::error(QProcess::ProcessError err)
 {
-    if (err == QProcess::FailedToStart) {
-        qDebug() << "Java checker has failed to start:" << process->errorString();
-        qDebug() << "Process environment:";
-        qDebug() << process->environment();
-        qDebug() << "Native environment:";
-        qDebug() << QProcessEnvironment::systemEnvironment().toStringList();
-        killTimer.stop();
-
-        Result result = {
-            m_path,
-            m_id,
-        };
-        result.errorLog = process->errorString();
-        result.validity = Result::Validity::Errored;
-        emit checkFinished(result);
+    // finished() follows for a process that did start
+    if (err != QProcess::FailedToStart) {
+        return;
     }
+    qDebug() << "Java checker has failed to start:" << process->errorString();
+    killTimer.stop();
+
+    Result result = {
+        m_path,
+        m_id,
+    };
+    result.errorLog = process->errorString();
+    result.validity = Result::Validity::Errored;
+    emit checkFinished(result);
     emitSucceeded();
 }
 

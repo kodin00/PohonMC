@@ -47,6 +47,11 @@ void PackInstallTask::executeTask()
 
 void PackInstallTask::copySettings()
 {
+    if (!m_copyFuture.result()) {
+        emitFailed(tr("Failed to copy the instance files"));
+        return;
+    }
+
     setStatus(tr("Copying settings..."));
     progress(2, 2);
 

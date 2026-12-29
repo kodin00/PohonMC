@@ -1,5 +1,7 @@
 # Contributions Guidelines
 
+New to the code base? The developer documentation in [`dev-docs/`](dev-docs/) explains how it is put together, tested, configured and released.
+
 ## Restrictions on Generative AI Usage (AI Policy)
 
 > [!NOTE]

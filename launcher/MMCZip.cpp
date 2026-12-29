@@ -176,6 +176,12 @@ bool createModdedJar(QString sourceJarPath, QString targetJarPath, const QList<M
 }
 #endif
 
+bool isInFolder(const QString& path, const QString& folder)
+{
+    return path.startsWith(folder) &&
+           (folder.isEmpty() || folder.endsWith('/') || path.size() == folder.size() || path.at(folder.size()) == '/');
+}
+
 // ours
 std::optional<QStringList> extractSubDir(ArchiveReader* zip, const QString& subdir, const QString& target)
 {
@@ -196,15 +202,17 @@ std::optional<QStringList> extractSubDir(ArchiveReader* zip, const QString& subd
     auto extPtr = ArchiveWriter::createDiskWriter();
     auto ext = extPtr.get();
 
-    if (!zip->parse([&subdir, &target, &target_top_dir, ext, &extracted](ArchiveReader::File* f) {
+    // The names of the entries are compared after their invalid characters were replaced
+    const auto folder = QDir::fromNativeSeparators(FS::RemoveInvalidPathChars(subdir));
+    if (!zip->parse([&folder, &target, &target_top_dir, ext, &extracted](ArchiveReader::File* f) {
             QString file_name = f->filename();
             file_name = FS::RemoveInvalidPathChars(file_name);
-            if (!file_name.startsWith(subdir)) {
+            if (!isInFolder(QDir::fromNativeSeparators(file_name), folder)) {
                 f->skip();
                 return true;
             }
 
-            auto relative_file_name = QDir::fromNativeSeparators(file_name.mid(subdir.size()));
+            auto relative_file_name = QDir::fromNativeSeparators(file_name.mid(folder.size()));
             auto original_name = relative_file_name;
 
             // Fix subdirs/files ending with a / getting transformed into absolute paths

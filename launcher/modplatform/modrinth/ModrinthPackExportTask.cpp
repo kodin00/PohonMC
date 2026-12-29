@@ -93,8 +93,10 @@ void ModrinthPackExportTask::collectFiles()
     resolvedFiles.clear();
 
     if (mcInstance) {
+        // Only once: a later change in the mods folder updates the list again.
+        connect(mcInstance->loaderModList(), &ModFolderModel::updateFinished, this, &ModrinthPackExportTask::collectHashes,
+                Qt::SingleShotConnection);
         mcInstance->loaderModList()->update();
-        connect(mcInstance->loaderModList(), &ModFolderModel::updateFinished, this, &ModrinthPackExportTask::collectHashes);
     } else
         collectHashes();
 }
@@ -179,9 +181,10 @@ void ModrinthPackExportTask::makeApiRequest()
         task = versionsTask;
         connect(task.get(), &Task::succeeded, [this, response]() { parseApiResponse(response); });
         connect(task.get(), &Task::failed, this, [this](const QString& reason) {
-            if (manifestFiles)
+            if (manifestFiles) {
+                logWarning(tr("Could not look up mods on Modrinth, so some may be listed as manual files: %1").arg(reason));
                 buildZip();
-            else
+            } else
                 emitFailed(reason);
         });
         connect(task.get(), &Task::aborted, this, &ModrinthPackExportTask::emitAborted);

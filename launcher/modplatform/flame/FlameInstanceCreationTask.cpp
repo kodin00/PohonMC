@@ -111,7 +111,7 @@ bool FlameCreationTask::updateInstance()
 
     try {
         Flame::loadManifest(m_pack, index_path);
-    } catch (const JSONValidationError& e) {
+    } catch (const Exception& e) {
         setError(tr("Could not understand pack manifest:\n") + e.cause());
         return false;
     }
@@ -134,36 +134,21 @@ bool FlameCreationTask::updateInstance()
     QString old_index_folder(FS::PathCombine(old_inst_dir.absolutePath(), "flame"));
     QString old_index_path(FS::PathCombine(old_index_folder, "manifest.json"));
 
-    QFileInfo old_index_file(old_index_path);
-    if (old_index_file.exists()) {
-        Flame::Manifest old_pack;
-        Flame::loadManifest(old_pack, old_index_path);
+    Flame::Manifest old_pack;
+    if (QFileInfo::exists(old_index_path)) {
+        try {
+            Flame::loadManifest(old_pack, old_index_path);
+        } catch (const Exception& e) {
+            // Treat a damaged index like a missing one
+            qWarning() << "Could not read the manifest of the installed pack version:" << e.cause();
+        }
+    }
 
+    if (old_pack.is_loaded) {
         auto& old_files = old_pack.files;
 
-        auto& files = m_pack.files;
-
         // Remove repeated files, we don't need to download them!
-        auto files_iterator = files.begin();
-        while (files_iterator != files.end()) {
-            auto const& file = files_iterator;
-
-            auto old_file = old_files.find(file.key());
-            if (old_file != old_files.end()) {
-                // We found a match, but is it a different version?
-                if (old_file->fileId == file->fileId) {
-                    qDebug() << "Removed file at" << file->targetFolder << "with id" << file->fileId << "from list of downloads";
-
-                    old_files.remove(file.key());
-                    files_iterator = files.erase(files_iterator);
-
-                    if (files_iterator != files.begin())
-                        files_iterator--;
-                }
-            }
-
-            files_iterator++;
-        }
+        Flame::removeUnchangedFiles(old_files, m_pack.files);
 
         QDir old_minecraft_dir(inst->gameRoot());
 
@@ -186,7 +171,7 @@ bool FlameCreationTask::updateInstance()
 
         QEventLoop loop;
 
-        connect(job.get(), &Task::succeeded, this, [this, raw_response, fileIds, old_inst_dir, &old_files, old_minecraft_dir] {
+        connect(job.get(), &Task::succeeded, this, [this, raw_response, &old_files, old_minecraft_dir] {
             // Parse the API response
             QJsonParseError parse_error{};
             auto doc = QJsonDocument::fromJson(*raw_response, &parse_error);
@@ -198,21 +183,7 @@ bool FlameCreationTask::updateInstance()
             }
 
             try {
-                QJsonArray entries;
-                if (fileIds.size() == 1)
-                    entries = { Json::requireObject(Json::requireObject(doc), "data") };
-                else
-                    entries = Json::requireArray(Json::requireObject(doc), "data");
-
-                for (auto entry : entries) {
-                    auto entry_obj = Json::requireObject(entry);
-
-                    Flame::File file;
-                    // We don't care about blocked mods, we just need local data to delete the file
-                    file.version = FlameMod::loadIndexedPackVersion(entry_obj);
-                    auto id = Json::requireInteger(entry_obj, "id");
-                    old_files.insert(id, file);
-                }
+                Flame::loadFileVersions(old_files, doc);
             } catch (Json::JsonException& e) {
                 qCritical() << e.cause() << e.what();
             }
@@ -242,7 +213,7 @@ bool FlameCreationTask::updateInstance()
                                                       "of the files to be duplicated. Do you want to continue?"),
                                                    QMessageBox::Warning, QMessageBox::Ok | QMessageBox::Cancel);
 
-        if (dialog->exec() == QDialog::DialogCode::Rejected) {
+        if (dialog->exec() != QMessageBox::Ok) {
             m_abort = true;
             return false;
         }
@@ -274,6 +245,11 @@ QString FlameCreationTask::getVersionForLoader(QString uid, QString loaderType, 
                 task->start();
 
             loadVersionLoop.exec();
+
+            // aborted while waiting
+            if (!isRunning()) {
+                return {};
+            }
         }
 
         for (auto version : vlist->versions()) {
@@ -323,7 +299,7 @@ std::unique_ptr<MinecraftInstance> FlameCreationTask::createInstance()
         FS::ensureFilePathExists(new_index_place);
         FS::move(index_path, new_index_place);
 
-    } catch (const JSONValidationError& e) {
+    } catch (const Exception& e) {
         setError(tr("Could not understand pack manifest:\n") + e.cause());
         return nullptr;
     }
@@ -469,20 +445,18 @@ std::unique_ptr<MinecraftInstance> FlameCreationTask::createInstance()
 
     loop.exec();
 
-    bool did_succeed = getError().isEmpty();
-
-    // Update information of the already installed instance, if any.
-    if (m_instance && did_succeed) {
-        setAbortable(false);
-        auto inst = m_instance.value();
-
-        inst->copyManagedPack(*instance);
-    }
+    // An abort ends the loop too, without an error message
+    bool did_succeed = getError().isEmpty() && isRunning();
 
     if (did_succeed) {
         return instance;
     }
     return nullptr;
+}
+
+void FlameCreationTask::updateInstalledInstance(MinecraftInstance& newInstance)
+{
+    m_instance.value()->copyManagedPack(newInstance);
 }
 
 void FlameCreationTask::idResolverSucceeded(QEventLoop& loop)
@@ -583,7 +557,12 @@ void FlameCreationTask::setupDownloadJob(QEventLoop& loop)
     }
 
     connect(m_filesJob.get(), &NetJob::finished, this, [this, &loop]() {
+        const bool aborted = m_filesJob && m_filesJob->getState() == State::AbortedByUser;
         m_filesJob.reset();
+        if (aborted) {
+            loop.quit();
+            return;
+        }
         validateOtherResources(loop);
     });
     connect(m_filesJob.get(), &NetJob::failed, [this](QString reason) {

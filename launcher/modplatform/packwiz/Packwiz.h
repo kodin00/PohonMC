@@ -75,8 +75,9 @@ class V1 {
     /* Updates the mod index for the provided mod.
      * This creates a new index if one does not exist already
      * TODO: Ask the user if they want to override, and delete the old mod's files, or keep the old one.
+     * Returns false when nothing was saved, because the mod lacks information or the file could not be written.
      * */
-    static void updateModIndex(const QDir& index_dir, Mod& mod);
+    static bool updateModIndex(const QDir& index_dir, Mod& mod);
 
     /* Deletes the metadata for the mod with the given slug. If the metadata doesn't exist, it does nothing. */
     static void deleteModIndex(const QDir& index_dir, QString& mod_slug);

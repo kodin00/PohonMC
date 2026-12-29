@@ -68,6 +68,8 @@ bool ModrinthCreationTask::updateInstance()
 
     QString indexPath = FS::PathCombine(m_stagingPath, "modrinth.index.json");
     if (!parseManifest(indexPath, m_files, true, false)) {
+        // createInstance() only reads the index again, and reports what is wrong with it, when there are no files yet
+        m_files.clear();
         return false;
     }
 
@@ -92,11 +94,9 @@ bool ModrinthCreationTask::updateInstance()
     QString oldIndexFolder(FS::PathCombine(oldInstDir.absolutePath(), "mrpack"));
 
     QString oldIndexPath(FS::PathCombine(oldIndexFolder, "modrinth.index.json"));
-    QFileInfo oldIndexFile(oldIndexPath);
-    if (oldIndexFile.exists()) {
-        std::vector<File> oldFiles;
-        parseManifest(oldIndexPath, oldFiles, false, false);
-
+    std::vector<File> oldFiles;
+    // Treat a damaged index like a missing one
+    if (QFileInfo::exists(oldIndexPath) && parseManifest(oldIndexPath, oldFiles, false, false)) {
         // Let's remove all duplicated, identical resources!
         auto filesIterator = m_files.begin();
     begin:
@@ -149,7 +149,7 @@ bool ModrinthCreationTask::updateInstance()
                                                        "of the files to be duplicated. Do you want to continue?"),
                                                     QMessageBox::Warning, QMessageBox::Ok | QMessageBox::Cancel);
 
-        if (dialog->exec() == QDialog::DialogCode::Rejected) {
+        if (dialog->exec() != QMessageBox::Ok) {
             m_abort = true;
             return false;
         }
@@ -338,6 +338,8 @@ std::unique_ptr<MinecraftInstance> ModrinthCreationTask::createInstance()
     auto ensureMetadataTask = makeShared<EnsureMetadataTask>(resources, folder, ModPlatform::ResourceProvider::MODRINTH);
     connect(ensureMetadataTask.get(), &Task::succeeded, this, [&endedWell]() { endedWell = true; });
     connect(ensureMetadataTask.get(), &Task::finished, &ensureMetaLoop, &QEventLoop::quit);
+    // EnsureMetadataTask does not emit anything once it is aborted
+    connect(this, &Task::aborted, &ensureMetaLoop, &QEventLoop::quit);
     connect(ensureMetadataTask.get(), &Task::progress, [this](qint64 current, qint64 total) {
         setDetails(tr("%1 out of %2 complete").arg(current).arg(total));
         setProgress(current, total);
@@ -355,27 +357,35 @@ std::unique_ptr<MinecraftInstance> ModrinthCreationTask::createInstance()
     }
     resources.clear();
 
-    // Update information of the already installed instance, if any.
+    if (!isRunning()) {
+        return nullptr;
+    }
+
+    // Ask about the name of the already installed instance, if any. updateInstalledInstance() applies the answer.
     if (m_instance && endedWell) {
         setAbortable(false);
         auto* inst = m_instance.value();
 
         // Only change the name if it didn't use a custom name, so that the previous custom name
         // is preserved, but if we're using the original one, we update the version string.
-        // NOTE: This needs to come before the copyManagedPack call!
         if (inst->name().contains(inst->getManagedPackVersionName()) && inst->name() != instance->name()) {
-            if (askForChangingInstanceName(m_parent, inst->name(), instance->name()) == InstanceNameChange::ShouldChange) {
-                inst->setName(instance->name());
-            }
+            m_renameInstalled = askForChangingInstanceName(m_parent, inst->name(), instance->name()) == InstanceNameChange::ShouldChange;
         }
-
-        inst->copyManagedPack(*instance);
     }
 
     if (endedWell) {
         return instance;
     }
     return nullptr;
+}
+
+void ModrinthCreationTask::updateInstalledInstance(MinecraftInstance& newInstance)
+{
+    auto* inst = m_instance.value();
+    if (m_renameInstalled) {
+        inst->setName(newInstance.name());
+    }
+    inst->copyManagedPack(newInstance);
 }
 
 bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<File>& files, bool setInternalData, bool showOptionalDialog)
@@ -491,10 +501,10 @@ bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<F
                 }
             }
         } else {
-            throw JSONValidationError(QStringLiteral("Unknown format version: %s").arg(formatVersion));
+            throw JSONValidationError(QStringLiteral("Unknown format version: %1").arg(formatVersion));
         }
 
-    } catch (const JSONValidationError& e) {
+    } catch (const Exception& e) {
         setError(tr("Could not understand pack index:\n") + e.cause());
         return false;
     }

@@ -72,6 +72,12 @@ bool ConcurrentTask::abort()
     m_queue.clear();
 
     if (m_doing.isEmpty()) {
+        if (isRunning()) {
+            // the next step is already queued, and it must see that the task has ended
+            emitAborted();
+            return true;
+        }
+
         // Don't call emitAborted() here, we want to bypass the 'is the task running' check
         emit aborted();
         emit finished();
@@ -168,7 +174,21 @@ void ConcurrentTask::startSubTask(Task::Ptr next)
 
     updateState();
 
-    QMetaObject::invokeMethod(next.get(), &Task::start, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        this,
+        [this, next] {
+            if (!m_doing.contains(next.get())) {
+                return;
+            }
+            if (!isRunning()) {
+                // aborted in the meantime, and start() would run the task anyway
+                m_doing.remove(next.get());
+                disconnect(next.get(), nullptr, this, nullptr);
+                return;
+            }
+            next->start();
+        },
+        Qt::QueuedConnection);
 }
 
 void ConcurrentTask::subTaskFinished(Task::Ptr task, TaskStepState state)

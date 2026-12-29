@@ -79,6 +79,7 @@ class ServersPage : public QMainWindow, public BasePage {
    private slots:
     void currentChanged(const QModelIndex& current, const QModelIndex& previous);
     void rowsRemoved(const QModelIndex& parent, int first, int last);
+    void modelReset();
 
     void on_actionAdd_triggered();
     void on_actionRemove_triggered();

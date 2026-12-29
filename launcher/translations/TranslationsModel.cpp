@@ -65,6 +65,11 @@ QString getSystemLanguage()
 {
     return getSystemLocaleName().split('_').front();
 }
+
+bool noLanguageSaved()
+{
+    return APPLICATION->settings()->get("Language").toString().isEmpty();
+}
 }  // namespace
 
 struct Language {
@@ -161,6 +166,8 @@ struct TranslationsModel::Private {
     QList<Language> m_languages = { Language(g_defaultLangCode) };
 
     QString m_selectedLanguage = g_defaultLangCode;
+    // the language that was asked for when the default one had to be used instead
+    QString m_missingLanguage;
     std::unique_ptr<QTranslator> m_qtTranslator;
     std::unique_ptr<QTranslator> m_appTranslator;
 
@@ -171,8 +178,6 @@ struct TranslationsModel::Private {
     QString m_nextDownload;
 
     QFileSystemWatcher* watcher = nullptr;
-
-    bool m_noLanguageSet = false;
 };
 
 TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAbstractListModel(parent)
@@ -182,6 +187,7 @@ TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAb
     d->m_selectedLanguage = APPLICATION->settings()->get("Language").toString();
     FS::ensureFolderPathExists(path);
     reloadLocalFiles();
+    selectLanguage(d->m_selectedLanguage);
 
     d->watcher = new QFileSystemWatcher(this);
     connect(d->watcher, &QFileSystemWatcher::directoryChanged, this, &TranslationsModel::translationDirChanged);
@@ -193,7 +199,7 @@ TranslationsModel::~TranslationsModel() = default;
 void TranslationsModel::translationDirChanged(const QString& path)
 {
     qDebug() << "Dir changed:" << path;
-    if (!d->m_noLanguageSet) {
+    if (!noLanguageSaved()) {
         reloadLocalFiles();
     }
     selectLanguage(selectedLanguage());
@@ -205,14 +211,17 @@ void TranslationsModel::indexReceived()
     d->m_indexJob.reset();
     reloadLocalFiles();
 
-    if (d->m_noLanguageSet) {
+    if (noLanguageSaved()) {
         auto language = getSystemLocaleName();
         if (!findLanguageAsOptional(language).has_value()) {
             language = getSystemLanguage();
         }
         selectLanguage(language);
         APPLICATION->settings()->set("Language", selectedLanguage());
-        d->m_noLanguageSet = false;
+    } else if (const auto saved = APPLICATION->settings()->get("Language").toString();
+               saved == d->m_missingLanguage && findLanguageAsOptional(saved).has_value()) {
+        selectLanguage(saved);
+        emit savedLanguageRestored();
     }
 
     if (selectedLanguage() != g_defaultLangCode) {
@@ -324,10 +333,11 @@ void TranslationsModel::reloadLocalFiles()
     if (languages.isEmpty()) {
         return;
     }
-    beginInsertRows(QModelIndex(), 0, d->m_languages.size() + languages.size() - 1);
+    beginInsertRows(QModelIndex(), d->m_languages.size(), d->m_languages.size() + languages.size() - 1);
     for (auto& language : languages) {
         d->m_languages.append(language);
     }
+    endInsertRows();
 
     const auto comp = [systemLocale = getSystemLocaleName(), systemLanguage = getSystemLanguage()](const Language& a, const Language& b) {
         if (a.key != b.key) {
@@ -340,8 +350,22 @@ void TranslationsModel::reloadLocalFiles()
         }
         return a.languageName().toLower() < b.languageName().toLower();
     };
+
+    emit layoutAboutToBeChanged();
+    const auto oldIndexes = persistentIndexList();
+    QStringList oldKeys;
+    for (const auto& oldIndex : oldIndexes) {
+        oldKeys.append(d->m_languages.at(oldIndex.row()).key);
+    }
     std::ranges::sort(d->m_languages, comp);
-    endInsertRows();
+    // Views have to keep pointing at the same language, not at the same row.
+    QModelIndexList newIndexes;
+    for (qsizetype i = 0; i < oldIndexes.size(); ++i) {
+        const auto row = std::distance(d->m_languages.begin(), findLanguage(oldKeys.at(i)));
+        newIndexes.append(index(static_cast<int>(row), oldIndexes.at(i).column()));
+    }
+    changePersistentIndexList(oldIndexes, newIndexes);
+    emit layoutChanged();
 }
 
 namespace {
@@ -445,15 +469,15 @@ bool TranslationsModel::selectLanguage(QString key) const
     QString& langCode = key;
     auto langPtr = findLanguageAsOptional(key);
 
-    if (langCode.isEmpty()) {
-        d->m_noLanguageSet = true;
-    }
-
     if (!langPtr.has_value()) {
         qWarning() << "Selected invalid language" << key << ", defaulting to" << g_defaultLangCode;
+        d->m_missingLanguage = key;
         langCode = g_defaultLangCode;
     } else {
         langCode = langPtr->key;
+        if (langCode != g_defaultLangCode) {
+            d->m_missingLanguage.clear();
+        }
     }
 
     // uninstall existing translators if there are any
@@ -581,7 +605,9 @@ void TranslationsModel::updateLanguage(const QString& key)
 void TranslationsModel::downloadTranslation(const QString& key)
 {
     if (d->m_downloadJob) {
-        d->m_nextDownload = key;
+        if (key != d->m_downloadingTranslation) {
+            d->m_nextDownload = key;
+        }
         return;
     }
     auto lang = findLanguageAsOptional(key);
@@ -620,6 +646,13 @@ void TranslationsModel::dlFailed(const QString& reason)
 {
     qCritical() << "Translations Download Failed:" << reason;
     d->m_downloadJob.reset();
+
+    // Without a new download, a translation that is already on disk still works.
+    const auto language = findLanguageAsOptional(d->m_downloadingTranslation);
+    if (!language.has_value() || language->localFileType == FileType::None) {
+        const auto name = language.has_value() ? language->languageName() : d->m_downloadingTranslation;
+        emit downloadFailed(tr("The translation for %1 could not be downloaded:\n%2").arg(name, reason));
+    }
     downloadNext();
 }
 
@@ -634,8 +667,9 @@ void TranslationsModel::dlGood()
     downloadNext();
 }
 
-void TranslationsModel::indexFailed(const QString& reason) const
+void TranslationsModel::indexFailed(const QString& reason)
 {
     qCritical() << "Translations Index Download Failed:" << reason;
     d->m_indexJob.reset();
+    emit downloadFailed(tr("The list of languages could not be downloaded:\n%1").arg(reason));
 }

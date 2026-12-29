@@ -2,6 +2,7 @@
 #include "modplatform/share/SharePack.h"
 #include <tag_compound.h>
 #include <tag_list.h>
+#include <tag_primitive.h>
 #include <tag_string.h>
 #include <QDir>
 #include <QJsonArray>
@@ -91,6 +92,38 @@ class SharePackTest : public QObject {
         QVERIFY(!out.contains("version"));
         QCOMPARE(SharePack::sanitizeText("  \n\t "), QString());
         QCOMPARE(SharePack::sanitizeText(" a\tb\n "), QString("ab"));
+    }
+    void exportRemovesC1Controls()
+    {
+        // The service refuses U+0080 to U+009F as well. Mangled Windows-1252 punctuation ends up there.
+        auto file = downloadable("mods/a.jar");
+        file["name"] = "Don" + QString(QChar(0x92)) + "t Panic";
+        file["version"] = QString(QChar(0x80)) + QChar(0x9f);
+        auto m = withFiles({ file });
+        m["name"] = "Pack" + QString(QChar(0x99));
+        const auto sanitised = SharePack::sanitizeForExport(m);
+        QVERIFY(SharePack::validate(sanitised));
+        QCOMPARE(sanitised["name"].toString(), QString("Pack"));
+        const auto out = sanitised["files"].toArray()[0].toObject();
+        QCOMPARE(out["name"].toString(), QString("Dont Panic"));
+        QVERIFY(!out.contains("version"));
+        QCOMPARE(SharePack::sanitizeText(QString(QChar(0xa0)) + QChar(0xa1)), QString(QChar(0xa1)));
+    }
+    void exportReplacesUnpairedSurrogates()
+    {
+        // JSON can hold a cut-off emoji as an escape, and the service refuses it.
+        const auto text = QJsonDocument::fromJson(R"({"name":"Bad \u0007\ud83d"})").object()["name"].toString();
+        QVERIFY(!text.isValidUtf16());
+        auto file = downloadable("mods/a.jar");
+        file["name"] = text;
+        auto m = withFiles({ file });
+        m["name"] = QString(QChar(0xde00)) + "Pack";
+        const auto sanitised = SharePack::sanitizeForExport(m);
+        QVERIFY(SharePack::validate(sanitised));
+        QCOMPARE(sanitised["name"].toString(), QString(QChar(0xfffd)) + "Pack");
+        QCOMPARE(sanitised["files"].toArray()[0].toObject()["name"].toString(), "Bad " + QString(QChar(0xfffd)));
+        const QString emoji = QString::fromUtf8("\xf0\x9f\x98\x80");
+        QCOMPARE(SharePack::sanitizeText(emoji), emoji);
     }
     void exportHandlesUnshippableEntries()
     {
@@ -189,6 +222,18 @@ class SharePackTest : public QObject {
         auto two = downloadable("mods/a.jar");
         two["downloads"] = QJsonArray{ "https://cdn.modrinth.com/a.jar", "https://cdn.modrinth.com/b.jar" };
         QVERIFY(!SharePack::validate(withFiles({ two })));
+    }
+    void acceptsPathsOutsideTheBasicPlane()
+    {
+        // The service accepts these names, so the launcher has to open and export them as well.
+        const auto path = "mods/" + QString::fromUcs4(U"\U0001F333") + "tree.jar";
+        const auto pack = withFiles({ downloadable(path) });
+        QString error;
+        QVERIFY2(SharePack::validate(pack, &error), qPrintable(error));
+        QStringList skipped;
+        const auto exported = SharePack::sanitizeForExport(pack, &skipped);
+        QCOMPARE(skipped, QStringList());
+        QCOMPARE(exported["files"].toArray()[0].toObject()["path"].toString(), path);
     }
     void requiredOnlyDeduplicates()
     {
@@ -462,6 +507,15 @@ class SharePackTest : public QObject {
         }
         m["pohonServer"] = QJsonObject{ { "name", QString(65, 'x') }, { "address", "play.example.id" } };
         QVERIFY(!SharePack::validate(m));
+        // SPEC section 3 counts characters, not UTF-16 units.
+        const auto tree = QString::fromUcs4(U"\U0001F333");
+        QCOMPARE(tree.size(), 2);
+        QString error;
+        m["pohonServer"] = QJsonObject{ { "name", tree.repeated(64) }, { "address", "play.example.id" } };
+        QVERIFY2(SharePack::validate(m, &error), qPrintable(error));
+        m["pohonServer"] = QJsonObject{ { "name", tree.repeated(65) }, { "address", "play.example.id" } };
+        QVERIFY(!SharePack::validate(m, &error));
+        QVERIFY2(!error.contains("address"), qPrintable(error));
         m.remove("pohonServer");
 
         auto file = downloadable("mods/a.jar");
@@ -497,6 +551,74 @@ class SharePackTest : public QObject {
                  QString("Example Server"));
         QCOMPARE(QString::fromStdString(servers[1].as<nbt::tag_compound>().at("ip").as<nbt::tag_string>().get()),
                  QString("other.example.id:25566"));
+    }
+    void damagedServerListIsNotEditable()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = QDir(dir.path()).filePath("servers.dat");
+        const auto missing = ServersDat::readForEditing(path);
+        QVERIFY(missing);
+        QVERIFY(!missing->has_key("servers"));
+
+        QFile empty(path);
+        QVERIFY(empty.open(QIODevice::WriteOnly));
+        empty.close();
+        QVERIFY(ServersDat::readForEditing(path));
+        QVERIFY(empty.remove());
+
+        QVERIFY(ServersDat::addServer(path, "Example Server", "play.example.id"));
+        const auto valid = ServersDat::readForEditing(path);
+        QVERIFY(valid);
+        QVERIFY(valid->has_key("servers"));
+
+        QVERIFY(QFile::resize(path, QFileInfo(path).size() / 2));
+        QVERIFY(!ServersDat::readForEditing(path));
+    }
+    void incompleteServerListIsReadable()
+    {
+        nbt::tag_compound root;
+        auto servers = ServersDat::entries(root);
+        QVERIFY(servers);
+        QVERIFY(servers->isEmpty());
+
+        nbt::tag_compound onlyAddress;
+        onlyAddress.insert("ip", "play.example.id");
+        nbt::tag_compound onlyName;
+        onlyName.insert("name", "Example Server");
+        onlyName.insert("ip", nbt::tag_int(1));
+        nbt::tag_compound full;
+        full.insert("name", "Full");
+        full.insert("ip", "full.example.id");
+        full.insert("icon", "aWNvbg==");
+        full.insert("acceptTextures", nbt::tag_byte(0));
+        nbt::tag_list list;
+        list.push_back(std::move(onlyAddress));
+        list.push_back(std::move(onlyName));
+        list.push_back(std::move(full));
+        root.insert("servers", nbt::value(std::move(list)));
+        servers = ServersDat::entries(root);
+        QVERIFY(servers);
+        QCOMPARE(servers->size(), 3);
+        QCOMPARE(servers->at(0).name, QString());
+        QCOMPARE(servers->at(0).address, QString("play.example.id"));
+        QVERIFY(!servers->at(0).acceptTextures);
+        QCOMPARE(servers->at(1).name, QString("Example Server"));
+        QCOMPARE(servers->at(1).address, QString());
+        QCOMPARE(servers->at(2).name, QString("Full"));
+        QCOMPARE(servers->at(2).address, QString("full.example.id"));
+        QCOMPARE(servers->at(2).icon, QByteArray("icon"));
+        QCOMPARE(servers->at(2).acceptTextures, std::optional<bool>(false));
+
+        // A `servers` value of another kind must not be taken for an empty list, or an edit would replace it.
+        nbt::tag_compound notAList;
+        notAList.insert("servers", "text");
+        QVERIFY(!ServersDat::entries(notAList));
+        nbt::tag_list texts;
+        texts.push_back("text");
+        nbt::tag_compound notServers;
+        notServers.insert("servers", nbt::value(std::move(texts)));
+        QVERIFY(!ServersDat::entries(notServers));
     }
 };
 QTEST_GUILESS_MAIN(SharePackTest)

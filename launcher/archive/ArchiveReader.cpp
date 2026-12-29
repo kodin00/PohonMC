@@ -22,6 +22,7 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QUrl>
 #include <functional>
@@ -92,6 +93,12 @@ int ArchiveReader::File::readNextHeader()
     return archive_read_next_header(m_archive.get(), &m_entry);
 }
 
+// A warning, for example about a local header that disagrees with the central directory, still comes with a usable entry.
+static bool isUsableHeader(int status)
+{
+    return status == ARCHIVE_OK || status == ARCHIVE_WARN;
+}
+
 auto ArchiveReader::goToFile(const QString& filename) -> std::unique_ptr<File>
 {
     auto f = std::make_unique<File>();
@@ -104,7 +111,7 @@ auto ArchiveReader::goToFile(const QString& filename) -> std::unique_ptr<File>
         return nullptr;
     }
 
-    while (f->readNextHeader() == ARCHIVE_OK) {
+    while (isUsableHeader(f->readNextHeader())) {
         if (f->filename() == filename) {
             return f;
         }
@@ -137,8 +144,9 @@ static int copy_data(struct archive* ar, struct archive* aw, bool notBlock = fal
             r = archive_write_data_block(aw, buff, size, offset);
         }
         if (r < ARCHIVE_OK) {
+            // The disk writer reports a failed write, for example on a full disk, only as a warning. The data is lost either way.
             qCritical() << "Failed writing data block:" << archive_error_string(aw);
-            return (r);
+            return ARCHIVE_FATAL;
         }
     }
 }
@@ -197,10 +205,13 @@ bool ArchiveReader::File::writeFile(archive* out, const QString& targetFileName,
     }
     if (archive_entry_size(m_entry) > 0) {
         auto r = copy_data(m_archive.get(), out, notBlock);
+        // Warnings count as well: a wrong checksum is only a warning, and the block it was reported for has not been written.
         if (r < ARCHIVE_OK) {
-            qCritical() << "Failed reading data block:" << archive_error_string(out);
-        }
-        if (r < ARCHIVE_WARN) {
+            if (!notBlock) {
+                // Close the incomplete file and do not leave it behind.
+                archive_write_finish_entry(out);
+                QFile::remove(targetFileName.isEmpty() ? filename() : targetFileName);
+            }
             return false;
         }
     }
@@ -224,7 +235,8 @@ bool ArchiveReader::parse(const std::function<bool(File*, bool&)>& doStuff)
     }
 
     bool breakControl = false;
-    while (f->readNextHeader() == ARCHIVE_OK) {
+    int status = ARCHIVE_OK;
+    while (isUsableHeader(status = f->readNextHeader())) {
         if (f && !doStuff(f.get(), breakControl)) {
             qCritical() << "Failed to parse file:" << f->filename() << "-" << f->error();
             return false;
@@ -232,6 +244,10 @@ bool ArchiveReader::parse(const std::function<bool(File*, bool&)>& doStuff)
         if (breakControl) {
             break;
         }
+    }
+    if (!breakControl && status != ARCHIVE_EOF) {
+        qCritical() << "Failed to read the next entry of archive:" << m_archivePath << "-" << f->error();
+        return false;
     }
 
     archive_read_close(a);

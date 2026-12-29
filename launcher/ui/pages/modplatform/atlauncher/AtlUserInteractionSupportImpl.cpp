@@ -84,7 +84,10 @@ QString AtlUserInteractionSupportImpl::chooseVersion(Meta::VersionList::Ptr vlis
         }
     }
 
-    vselect.exec();
+    // Nothing can be selected when the list is empty
+    if (vselect.exec() == QDialog::Rejected || !vselect.selectedVersion()) {
+        return {};
+    }
     return vselect.selectedVersion()->descriptor();
 }
 

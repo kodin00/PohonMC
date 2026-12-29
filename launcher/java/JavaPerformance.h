@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <QDebug>
 #include <QStringList>
 
 #include "JavaVersion.h"

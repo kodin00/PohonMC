@@ -76,8 +76,10 @@ void FlamePackExportTask::collectFiles()
     pendingHashes.clear();
     resolvedFiles.clear();
 
+    // Only once: a later change in the mods folder updates the list again.
+    connect(m_options.instance->loaderModList(), &ModFolderModel::updateFinished, this, &FlamePackExportTask::collectHashes,
+            Qt::SingleShotConnection);
     m_options.instance->loaderModList()->update();
-    connect(m_options.instance->loaderModList(), &ModFolderModel::updateFinished, this, &FlamePackExportTask::collectHashes);
 }
 
 void FlamePackExportTask::collectHashes()
@@ -104,7 +106,6 @@ void FlamePackExportTask::collectHashes()
                     pendingHashes.insert(hash, { relative, file.absoluteFilePath(), relative.endsWith(".zip") });
                 }
             });
-            connect(hashTask.get(), &Task::failed, this, &FlamePackExportTask::emitFailed);
             hashingTask->addTask(hashTask);
             continue;
         }
@@ -123,12 +124,13 @@ void FlamePackExportTask::collectHashes()
             }
 
             auto hashTask = Hashing::createHasher(mod->fileinfo().absoluteFilePath(), ModPlatform::ResourceProvider::FLAME);
-            connect(hashTask.get(), &Hashing::Hasher::resultsReady, [this, mod](QString hash) {
+            // Copied, because an update of the mod list during hashing can delete the mod.
+            const HashInfo info{ mod->name(), mod->fileinfo().absoluteFilePath(), mod->enabled(), true };
+            connect(hashTask.get(), &Hashing::Hasher::resultsReady, [this, info](QString hash) {
                 if (m_state == Task::State::Running) {
-                    pendingHashes.insert(hash, { mod->name(), mod->fileinfo().absoluteFilePath(), mod->enabled(), true });
+                    pendingHashes.insert(hash, info);
                 }
             });
-            connect(hashTask.get(), &Task::failed, this, &FlamePackExportTask::emitFailed);
             hashingTask->addTask(hashTask);
         }
     }
@@ -205,8 +207,7 @@ void FlamePackExportTask::makeApiRequest()
 
                 if (matchObj.isEmpty() || fileObj.isEmpty()) {
                     qWarning() << "Fingerprint match is empty!";
-
-                    return;
+                    continue;
                 }
 
                 auto fingerprint = QString::number(fileObj["fileFingerprint"].toInteger());

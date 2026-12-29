@@ -180,10 +180,7 @@ void ListModel::performPaginatedSearch()
                 searchRequestFailed(reason);
             };
             callbacks.on_succeed = [this](auto& pack) { searchRequestForOneSucceeded(pack); };
-            callbacks.on_abort = [this] {
-                qCritical() << "Search task aborted by an unknown reason!";
-                searchRequestFailed("Aborted");
-            };
+            callbacks.on_abort = [this] { searchRequestAborted(); };
             auto project = std::make_shared<ModPlatform::IndexedPack>();
             project->addonId = projectId;
             if (auto job = api.getProjectInfo({ project }, std::move(callbacks), false); job) {
@@ -200,10 +197,7 @@ void ListModel::performPaginatedSearch()
 
     callbacks.on_succeed = [this](auto& doc) { searchRequestFinished(doc); };
     callbacks.on_fail = [this](QString reason, int) { searchRequestFailed(reason); };
-    callbacks.on_abort = [this] {
-        qCritical() << "Search task aborted by an unknown reason!";
-        searchRequestFailed("Aborted");
-    };
+    callbacks.on_abort = [this] { searchRequestAborted(); };
 
     auto netJob = api.searchProjects({ ModPlatform::ResourceType::Modpack, m_nextSearchOffset, m_currentSearchTerm, sort, m_filter->loaders,
                                        m_filter->versions, ModPlatform::Side::NoSide, m_filter->categoryIds, m_filter->openSource },
@@ -222,8 +216,9 @@ void ListModel::searchWithTerm(const QString& term, int sort, std::shared_ptr<Mo
     m_currentSort = sort;
     m_filter = filter;
     if (hasActiveSearchJob()) {
-        m_jobPtr->abort();
+        // abort() reports the abort before it returns
         m_searchState = ResetRequested;
+        m_jobPtr->abort();
         return;
     }
     beginResetModel();
@@ -277,6 +272,25 @@ void Flame::ListModel::searchRequestFailed(QString reason)
         m_nextSearchOffset = 0;
         performPaginatedSearch();
     } else {
+        m_searchState = Finished;
+    }
+}
+
+void Flame::ListModel::searchRequestAborted()
+{
+    m_jobPtr.reset();
+
+    if (m_searchState == ResetRequested) {
+        beginResetModel();
+        m_modpacks.clear();
+        endResetModel();
+
+        // this is a new search, not the fallback for an unknown project id
+        m_searchState = None;
+        m_nextSearchOffset = 0;
+        performPaginatedSearch();
+    } else {
+        qCritical() << "Search task aborted by an unknown reason!";
         m_searchState = Finished;
     }
 }

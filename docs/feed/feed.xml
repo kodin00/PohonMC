@@ -25,10 +25,10 @@
 
   <entry>
     <title>Share codes: send a modpack to a friend</title>
-    <id>https://github.com/kodin00/PohonMC#share-a-modpack</id>
-    <link rel="alternate" type="text/html" href="https://github.com/kodin00/PohonMC#share-a-modpack"/>
+    <id>https://kodin00.github.io/PohonMC/#share</id>
+    <link rel="alternate" type="text/html" href="https://kodin00.github.io/PohonMC/#share"/>
     <updated>2026-11-22T00:00:00Z</updated>
-    <content type="text">Use Export - Share Modpack to copy a share code for an instance, and Add Instance - Share Code to install it on another launcher. The code records the exact Minecraft version, mod loader and mod files, and you can mark which mods players need to join your server. See the README for the full steps.</content>
+    <content type="text">Use Export - Share Modpack to copy a share code for an instance, and Add Instance - Share Code to install it on another launcher. The code records the exact Minecraft version, mod loader and mod files, and you can mark which mods players need to join your server. See the PohonMC website for the full steps.</content>
   </entry>
 
   <entry>

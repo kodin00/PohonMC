@@ -101,8 +101,74 @@ class XmlLogParseTest : public QObject {
         QCOMPARE(levels, entry_levels);
     }
 
+    void invalidXmlDoesNotStopTheLog()
+    {
+        LogParser parser;
+        QStringList messages;
+        QStringList plain;
+        const auto bad = event("logger=\"a\"", "\x1b[32mbanner");
+        for (const auto& line : { event("logger=\"a\"", "one"), bad, event("logger=\"a\"", "two"), event("logger=\"a\"", "three") }) {
+            parser.appendLine(line);
+            collect(parser, messages, plain);
+        }
+        QCOMPARE(messages, QStringList({ "one", "two", "three" }));
+        QCOMPARE(plain, QStringList(bad));
+    }
+
+    void incompleteEventDoesNotStopTheLog_data()
+    {
+        QTest::addColumn<QString>("bad");
+        QTest::newRow("no logger") << event("", "lost");
+        QTest::newRow("no message") << QString("<log4j:Event logger=\"a\" timestamp=\"1\"></log4j:Event>");
+    }
+
+    void incompleteEventDoesNotStopTheLog()
+    {
+        QFETCH(QString, bad);
+
+        LogParser parser;
+        QStringList messages;
+        QStringList plain;
+        parser.appendLine(bad);
+        collect(parser, messages, plain);
+        QVERIFY(parser.getError().has_value());
+
+        parser.appendLine(event("logger=\"a\"", "next"));
+        collect(parser, messages, plain);
+        QVERIFY(!parser.getError().has_value());
+        QCOMPARE(messages, QStringList("next"));
+    }
+
+    void timestampIsInMilliseconds()
+    {
+        LogParser parser;
+        parser.appendLine(event("logger=\"a\"", "text"));
+        const auto items = parser.parseAvailable();
+        QCOMPARE(items.size(), 1);
+        QVERIFY(std::holds_alternative<LogParser::LogEntry>(items.first()));
+        QCOMPARE(std::get<LogParser::LogEntry>(items.first()).timestamp.toMSecsSinceEpoch(), Q_INT64_C(1745005148589));
+    }
+
    private:
     LogParser m_parser;
+
+    static QString event(const QString& attributes, const QString& message)
+    {
+        return QString(
+                   "<log4j:Event %1 timestamp=\"1745005148589\" level=\"INFO\" thread=\"main\">"
+                   "<log4j:Message><![CDATA[%2]]></log4j:Message></log4j:Event>")
+            .arg(attributes, message);
+    }
+
+    static void collect(LogParser& parser, QStringList& messages, QStringList& plain)
+    {
+        for (const auto& item : parser.parseAvailable()) {
+            if (auto entry = std::get_if<LogParser::LogEntry>(&item))
+                messages << entry->message;
+            else if (auto text = std::get_if<LogParser::PlainText>(&item))
+                plain << text->message;
+        }
+    }
 
     QList<std::pair<MessageLevel, QString>> parseLines(const QStringList& lines)
     {

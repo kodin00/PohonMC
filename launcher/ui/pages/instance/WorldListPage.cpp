@@ -136,7 +136,10 @@ void WorldListPage::closedImpl()
 
 WorldListPage::~WorldListPage()
 {
-    m_worlds->stopWatching();
+    // An instance that is removed takes its world list along before its closed window is deleted.
+    if (m_worlds) {
+        m_worlds->stopWatching();
+    }
     delete ui;
 }
 
@@ -191,11 +194,14 @@ void WorldListPage::on_actionRemove_triggered()
     if (!proxiedIndex.isValid())
         return;
 
+    // The list can be reloaded while the dialog is open, so the row must not be used afterwards.
+    const World world = m_worlds->allWorlds().at(proxiedIndex.row());
+
     auto result = CustomMessageBox::selectable(this, tr("Confirm Deletion"),
                                                tr("You are about to delete \"%1\".\n"
                                                   "The world may be gone forever (A LONG TIME).\n\n"
                                                   "Are you sure?")
-                                                   .arg(m_worlds->allWorlds().at(proxiedIndex.row()).name()),
+                                                   .arg(world.name()),
                                                QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
                       ->exec();
 
@@ -203,7 +209,9 @@ void WorldListPage::on_actionRemove_triggered()
         return;
     }
     m_worlds->stopWatching();
-    m_worlds->deleteWorld(proxiedIndex.row());
+    if (!m_worlds->deleteWorldInFolder(world.folderName())) {
+        qWarning() << "Could not delete the world in folder" << world.folderName();
+    }
     m_worlds->startWatching();
 }
 
@@ -220,14 +228,17 @@ void WorldListPage::on_actionData_Packs_triggered()
         return;
     }
 
+    // Read everything before the question: the list can be reloaded while a dialog is open.
+    const QString fullPath = m_worlds->data(index, WorldList::FolderRole).toString();
+    const QString worldName = m_worlds->data(index, WorldList::NameRole).toString();
+
     if (!worldSafetyNagQuestion(tr("Manage Data Packs")))
         return;
 
-    const QString fullPath = m_worlds->data(index, WorldList::FolderRole).toString();
     const QString folder = FS::PathCombine(fullPath, "datapacks");
 
     auto dialog = new QDialog(this);
-    dialog->setWindowTitle(tr("Data packs for %1").arg(m_worlds->data(index, WorldList::NameRole).toString()));
+    dialog->setWindowTitle(tr("Data packs for %1").arg(worldName));
     dialog->setWindowModality(Qt::WindowModal);
 
     dialog->resize(static_cast<int>(std::max(0.5 * window()->width(), 400.0)),
@@ -313,10 +324,10 @@ void WorldListPage::on_actionMCEdit_triggered()
         return;
     }
 
+    auto fullPath = m_worlds->data(index, WorldList::FolderRole).toString();
+
     if (!worldSafetyNagQuestion(tr("Open World in MCEdit")))
         return;
-
-    auto fullPath = m_worlds->data(index, WorldList::FolderRole).toString();
 
     auto program = mcedit->getProgramPath();
     if (program.size()) {
@@ -426,17 +437,21 @@ void WorldListPage::on_actionCopy_triggered()
         return;
     }
 
+    // A copy, because the list can be reloaded while a dialog is open.
+    World world = m_worlds->allWorlds().at(index.row());
+
     if (!worldSafetyNagQuestion(tr("Copy World")))
         return;
 
-    auto worldVariant = m_worlds->data(index, WorldList::ObjectRole);
-    auto world = (World*)worldVariant.value<void*>();
     bool ok = false;
     QString name =
-        QInputDialog::getText(this, tr("World name"), tr("Enter a new name for the copy."), QLineEdit::Normal, world->name(), &ok);
+        QInputDialog::getText(this, tr("World name"), tr("Enter a new name for the copy."), QLineEdit::Normal, world.name(), &ok);
 
     if (ok && name.length() > 0) {
-        world->install(m_worlds->dir().absolutePath(), name);
+        if (!world.install(m_worlds->dir().absolutePath(), name)) {
+            qWarning() << "Failed to copy world" << world.folderName();
+            QMessageBox::warning(this, tr("Copy World"), tr("The world \"%1\" could not be copied.").arg(world.name()));
+        }
     }
 }
 
@@ -447,17 +462,21 @@ void WorldListPage::on_actionRename_triggered()
         return;
     }
 
+    // A copy, because the list can be reloaded while a dialog is open.
+    World world = m_worlds->allWorlds().at(index.row());
+
     if (!worldSafetyNagQuestion(tr("Rename World")))
         return;
 
-    auto worldVariant = m_worlds->data(index, WorldList::ObjectRole);
-    auto world = (World*)worldVariant.value<void*>();
-
     bool ok = false;
-    QString name = QInputDialog::getText(this, tr("World name"), tr("Enter a new world name."), QLineEdit::Normal, world->name(), &ok);
+    QString name = QInputDialog::getText(this, tr("World name"), tr("Enter a new world name."), QLineEdit::Normal, world.name(), &ok);
 
     if (ok && name.length() > 0) {
-        world->rename(name);
+        if (!world.rename(name)) {
+            qWarning() << "Failed to completely rename world" << world.folderName() << "to" << name;
+            // The new name can be stored even if the folder keeps its old one, and the folder watcher does not notice that.
+            m_worlds->update();
+        }
     }
 }
 

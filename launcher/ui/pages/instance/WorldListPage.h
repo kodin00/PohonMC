@@ -36,14 +36,15 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QPointer>
 
 #include <LoggedProcess.h>
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/WorldList.h"
 #include "ui/pages/BasePage.h"
 
 #include "settings/Setting.h"
 
-class WorldList;
 namespace Ui {
 class WorldListPage;
 }
@@ -81,7 +82,7 @@ class WorldListPage : public QMainWindow, public BasePage {
 
    private:
     Ui::WorldListPage* ui;
-    WorldList* m_worlds;
+    QPointer<WorldList> m_worlds;
     unique_qobject_ptr<LoggedProcess> m_mceditProcess;
     bool m_mceditStarting = false;
 

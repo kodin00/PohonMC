@@ -24,6 +24,8 @@ Base: `https://pohonmc.labcoding.dev/api/v1/share-codes`. All bodies JSON (`appl
 
 - Service token: the service's `SHARE_SERVICE_TOKEN` environment variable, compared in constant time. A missing or wrong token on a route that needs it is `401`. Requests with a valid token skip the per-IP rate limit; all others keep it (30 per 60 s per IP and method). New snapshots without a token are also limited to 64 MiB per IP and day. Both answer `429` with `Retry-After`.
 - A missing `X-Share-Write-Secret` counts as a wrong secret (`403`), after the unknown and snapshot checks above. An unknown `?kind=` value is `400`.
+- `POST` and `PUT` also answer `400` (the body is not UTF-8 JSON), `413` (over 4 MiB), `415` (not `application/json`). Every request can answer `503` (the service is busy, full or unavailable).
+- Errors which Node.js answers itself, before the request reaches the service (malformed HTTP, headers too large or too slow), have an empty body.
 - `writeSecret`: 32 random bytes, base64url without padding. Compared by SHA-256 in constant time.
 - The service validates every manifest it stores (POST and PUT) with the rules in section 3 and answers `422` if it fails. It accepts format versions 1 and 2.
 - Manifests are public to anyone with the code. They must never hold personal data.

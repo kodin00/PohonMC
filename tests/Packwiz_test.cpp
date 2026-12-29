@@ -21,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/tasks/LocalResourceUpdateTask.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 
@@ -65,6 +66,108 @@ class PackwizTest : public QObject {
         json.remove("server_side");
         Modrinth::loadIndexedPack(pack, json);
         QVERIFY(pack.serverRequirementDeclaration.isEmpty());
+    }
+    void updateRenamesMetadataThatDiffersInCase()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir dir(temp.path());
+        ModPlatform::IndexedPack pack{};
+        pack.addonId = "project";
+        pack.slug = "PohonCaseTest";
+        pack.name = "Old";
+        ModPlatform::IndexedVersion version{};
+        version.fileName = "example.jar";
+        version.fileId = "version";
+        auto metadata = Packwiz::V1::createModFormat(dir, pack, version);
+        Packwiz::V1::updateModIndex(dir, metadata);
+        QCOMPARE(dir.entryList(QDir::Files), QStringList{ "PohonCaseTest.pw.toml" });
+        if (dir.exists("pohoncasetest.pw.toml"))
+            QSKIP("The file system ignores letter case");
+
+        metadata.slug = "pohoncasetest";
+        metadata.name = "New";
+        Packwiz::V1::updateModIndex(dir, metadata);
+        const bool strayFile = QFile::remove(QDir::current().filePath("pohoncasetest.pw.toml"));
+        QCOMPARE(dir.entryList(QDir::Files), QStringList{ "pohoncasetest.pw.toml" });
+        QCOMPARE(Packwiz::V1::getIndexForMod(dir, "pohoncasetest").name, QString("New"));
+        QVERIFY(!strayFile);
+    }
+    void rejectedUpdateKeepsExistingMetadata()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir dir(temp.path());
+        ModPlatform::IndexedPack pack{};
+        pack.provider = ModPlatform::ResourceProvider::FLAME;
+        pack.addonId = 1;
+        pack.slug = "example";
+        pack.name = "Old name that is longer than the new one";
+        ModPlatform::IndexedVersion version{};
+        version.fileName = "example.jar";
+        version.fileId = 2;
+        auto metadata = Packwiz::V1::createModFormat(dir, pack, version);
+        Packwiz::V1::updateModIndex(dir, metadata);
+
+        metadata.file_id = 0;
+        metadata.name = "New";
+        Packwiz::V1::updateModIndex(dir, metadata);
+        auto stored = Packwiz::V1::getIndexForMod(dir, "example");
+        QVERIFY(stored.isValid());
+        QCOMPARE(stored.name, pack.name);
+        QCOMPARE(stored.file_id, 2);
+
+        metadata.file_id = 3;
+        Packwiz::V1::updateModIndex(dir, metadata);
+        stored = Packwiz::V1::getIndexForMod(dir, "example");
+        QVERIFY(stored.isValid());
+        QCOMPARE(stored.name, QString("New"));
+        QCOMPARE(stored.file_id, 3);
+        QCOMPARE(dir.entryList(QDir::Files), QStringList{ "example.pw.toml" });
+#ifdef Q_OS_UNIX
+        // An instance copied with symbolic links gets its own file and leaves the original alone.
+        QTemporaryDir copy;
+        QVERIFY(copy.isValid());
+        const QDir copyDir(copy.path());
+        QVERIFY(QFile::link(dir.absoluteFilePath("example.pw.toml"), copyDir.absoluteFilePath("example.pw.toml")));
+        metadata.file_id = 4;
+        Packwiz::V1::updateModIndex(copyDir, metadata);
+        QCOMPARE(Packwiz::V1::getIndexForMod(copyDir, "example").file_id, 4);
+        QCOMPARE(Packwiz::V1::getIndexForMod(dir, "example").file_id, 3);
+#endif
+    }
+    void updateTaskFailsWhenMetadataIsNotSaved()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir dir(temp.path());
+        ModPlatform::IndexedPack pack{};
+        pack.provider = ModPlatform::ResourceProvider::FLAME;
+        pack.addonId = 1;
+        pack.slug = "example";
+        pack.name = "Example";
+        ModPlatform::IndexedVersion version{};
+        version.fileName = "example.jar";
+        version.fileId = 2;
+        LocalResourceUpdateTask saved(dir, pack, version);
+        saved.start();
+        QVERIFY(saved.wasSuccessful());
+
+        version.fileId = 0;
+        LocalResourceUpdateTask refused(dir, pack, version);
+        refused.start();
+        QVERIFY(refused.isFinished());
+        QVERIFY(!refused.wasSuccessful());
+
+        // A folder in the place of the file cannot be written on any system.
+        version.fileId = 3;
+        QVERIFY(QFile::remove(dir.absoluteFilePath("example.pw.toml")));
+        QVERIFY(dir.mkdir("example.pw.toml"));
+        LocalResourceUpdateTask unwritable(dir, pack, version);
+        unwritable.start();
+        QVERIFY(unwritable.isFinished());
+        QVERIFY(!unwritable.wasSuccessful());
+        QVERIFY(unwritable.failReason().contains(pack.name));
     }
     // Files taken from https://github.com/packwiz/packwiz-example-pack
     void loadFromFile_Modrinth()

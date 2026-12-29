@@ -72,8 +72,6 @@ FileLinkApp::FileLinkApp(int& argc, char** argv) : QCoreApplication(argc, argv),
 
 void FileLinkApp::joinServer(QString server)
 {
-    blockSize = 0;
-
     in.setDevice(&socket);
 
     connect(&socket, &QLocalSocket::connected, this, []() { qDebug() << "connected to server"; });
@@ -185,33 +183,15 @@ void FileLinkApp::sendResults()
 
 void FileLinkApp::readPathPairs()
 {
-    m_links_to_make.clear();
     qDebug() << "Reading path pairs from server";
     qDebug() << "bytes available" << socket.bytesAvailable();
-    if (blockSize == 0) {
-        // Relies on the fact that QDataStream serializes a quint32 into
-        // sizeof(quint32) bytes
-        if (socket.bytesAvailable() < (int)sizeof(quint32))
-            return;
-        qDebug() << "reading block size";
-        in >> blockSize;
-    }
-    qDebug() << "blocksize is" << blockSize;
-    qDebug() << "bytes available" << socket.bytesAvailable();
-    if (socket.bytesAvailable() < blockSize || in.atEnd())
-        return;
 
-    quint32 numLinks;
-    in >> numLinks;
-    qDebug() << "numLinks" << numLinks;
-
-    for (quint32 i = 0; i < numLinks; i++) {
-        FS::LinkPair pair;
-        in >> pair.src;
-        in >> pair.dst;
-        qDebug() << "link" << pair.src << "to" << pair.dst;
-        m_links_to_make.append(pair);
+    const auto pairs = FS::readLinkPairs(in);
+    if (!pairs) {
+        return;  // wait for the rest
     }
+    qDebug() << "numLinks" << pairs->size();
+    m_links_to_make = *pairs;
 
     runLink();
 }

@@ -123,6 +123,7 @@ void PackInstallTask::onDownloadSucceeded(QByteArray* responsePtr)
     if (parseError.error != QJsonParseError::NoError) {
         qWarning() << "Error while parsing JSON response from ATLauncher at" << parseError.offset << "reason:" << parseError.errorString();
         qWarning() << response;
+        emitFailed(tr("Could not understand pack manifest:\n") + parseError.errorString());
         return;
     }
     auto obj = doc.object();
@@ -397,11 +398,13 @@ QString PackInstallTask::getVersionForLoader(const QString& uid)
         }
         if (m_version.loader.choose) {
             // Fabric Loader doesn't depend on a given Minecraft version.
-            if (m_version.loader.type == "fabric") {
-                return m_support->chooseVersion(vlist, Q_NULLPTR);
+            const auto version = m_support->chooseVersion(vlist, m_version.loader.type == "fabric" ? QString() : m_version.minecraft);
+            if (version.isEmpty()) {
+                emitAborted();
+                return Q_NULLPTR;
             }
 
-            return m_support->chooseVersion(vlist, m_version.minecraft);
+            return version;
         }
     }
 
@@ -700,7 +703,13 @@ void PackInstallTask::extractConfigs()
     QDir extractDir(m_stagingPath);
     m_extractFuture = QtConcurrent::run(QThreadPool::globalInstance(), QOverload<QString, QString>::of(MMCZip::extractDir), archivePath,
                                         extractDir.absolutePath() + "/minecraft");
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::finished, this, [this]() { downloadMods(); });
+    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::finished, this, [this]() {
+        if (!m_extractFuture.result()) {
+            emitFailed(tr("Failed to extract modpack configs"));
+            return;
+        }
+        downloadMods();
+    });
     connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::canceled, this, [this]() { emitAborted(); });
     m_extractFutureWatcher.setFuture(m_extractFuture);
 }
@@ -788,6 +797,10 @@ void PackInstallTask::downloadMods()
         } else {
             auto relpath = getDirForModType(mod.type, mod.type_raw);
             if (relpath == Q_NULLPTR) {
+                // an unknown type has already failed the task
+                if (!isRunning()) {
+                    return;
+                }
                 continue;
             }
 
@@ -866,6 +879,10 @@ void PackInstallTask::downloadMods()
                 } else {
                     auto relpath = getDirForModType(mod.type, mod.type_raw);
                     if (relpath == Q_NULLPTR) {
+                        // an unknown type has already failed the task
+                        if (!isRunning()) {
+                            return;
+                        }
                         continue;
                     }
 
@@ -903,8 +920,8 @@ void PackInstallTask::downloadMods()
         setProgress(current, total);
     });
     connect(jobPtr.get(), &NetJob::stepProgress, this, &PackInstallTask::propagateStepProgress);
-    connect(jobPtr.get(), &NetJob::aborted, &PackInstallTask::emitAborted);
-    connect(jobPtr.get(), &NetJob::failed, &PackInstallTask::emitFailed);
+    connect(jobPtr.get(), &NetJob::aborted, this, &PackInstallTask::emitAborted);
+    connect(jobPtr.get(), &NetJob::failed, this, &PackInstallTask::emitFailed);
 
     jobPtr->start();
 }

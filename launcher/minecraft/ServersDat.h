@@ -37,8 +37,11 @@
 
 #pragma once
 
+#include <QByteArray>
+#include <QList>
 #include <QString>
 #include <memory>
+#include <optional>
 
 namespace nbt {
 class tag_compound;
@@ -48,6 +51,20 @@ class tag_compound;
 namespace ServersDat {
 // Parses the file; nullptr when it is missing, unreadable or not a server list.
 std::unique_ptr<nbt::tag_compound> read(const QString& filename);
+// Like read(), for a caller that writes the list back. A missing or empty file is an empty list; nullptr means that the
+// file holds something this launcher could not read, so it must not be overwritten.
+std::unique_ptr<nbt::tag_compound> readForEditing(const QString& filename);
+struct Entry {
+    QString name;
+    QString address;
+    QByteArray icon;
+    std::optional<bool> acceptTextures;
+    // The entry as it is in the file, with the data that this launcher does not know.
+    std::shared_ptr<const nbt::tag_compound> original;
+};
+// The servers in a parsed file. Without a list there are none, and a text that an entry lacks is empty; nullopt when the
+// list holds something other than servers.
+std::optional<QList<Entry>> entries(const nbt::tag_compound& serverList);
 bool write(const QString& filename, nbt::tag_compound* serverList);
 // Appends a server to the list in `filename`, creating the file when needed. Does nothing (and succeeds) when an entry
 // with the same address is already there.

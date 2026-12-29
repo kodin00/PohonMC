@@ -237,6 +237,7 @@ class Application : public QApplication {
     QString resolveLegacyDataPath(const QString& defaultDataPath, QString& adjustedBy, bool& copiedLegacyData) const;
     bool createSetupWizard();
     void performMainStartupAction();
+    void showUnknownProfileMessage(const QString& instanceName, const QString& profile);
 
     // sets the fatal error message and m_status to Failed.
     void showFatalErrorMessage(const QString& title, const QString& content);

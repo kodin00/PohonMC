@@ -304,7 +304,7 @@ void copyFolderAttributes(QString src, QString dst, QString relative)
 /**
  * @brief Copies a directory and it's contents from src to dest
  * @param offset subdirectory form src to copy to dest
- * @return if there was an error during the filecopy
+ * @return whether every file was copied
  */
 bool copy::operator()(const QString& offset, bool dryRun)
 {
@@ -373,7 +373,8 @@ bool copy::operator()(const QString& offset, bool dryRun)
     if (!fs::is_directory(StringUtils::toStdString(src)))
         copy_file(src, "");
 
-    return err.value() == 0;
+    // err only holds the result of the last file
+    return m_failedPaths.isEmpty();
 }
 
 /// qDebug print support for the LinkPair struct
@@ -502,19 +503,57 @@ bool create_link::make_links()
     return true;
 }
 
+std::optional<QList<LinkPair>> readLinkPairs(QDataStream& in)
+{
+    in.startTransaction();
+    quint32 blockSize = 0;  // counts characters instead of bytes, so it can not tell whether everything has arrived
+    quint32 count = 0;
+    in >> blockSize >> count;
+    QList<LinkPair> pairs;
+    for (quint32 i = 0; i < count && in.status() == QDataStream::Ok; i++) {
+        LinkPair pair;
+        in >> pair.src >> pair.dst;
+        pairs.append(pair);
+    }
+    if (!in.commitTransaction()) {
+        return {};
+    }
+    return pairs;
+}
+
+std::optional<QList<LinkResult>> readLinkResults(QDataStream& in)
+{
+    in.startTransaction();
+    quint32 blockSize = 0;  // see readLinkPairs
+    quint32 count = 0;
+    in >> blockSize >> count;
+    QList<LinkResult> results;
+    for (quint32 i = 0; i < count && in.status() == QDataStream::Ok; i++) {
+        LinkResult result{};
+        qint32 err = 0;
+        in >> result.src >> result.dst >> result.err_msg >> err;
+        result.err_value = err;
+        results.append(result);
+    }
+    if (!in.commitTransaction()) {
+        return {};
+    }
+    return results;
+}
+
 void create_link::runPrivileged(const QString& offset)
 {
     m_linked = 0;  // reset counter
     m_path_results.clear();
     m_links_to_make.clear();
 
-    bool gotResults = false;
+    m_gotResults = false;
 
     make_link_list(offset);
 
     QString serverName = BuildConfig.LAUNCHER_APP_BINARY_NAME + "_filelink_server" + StringUtils::getRandomAlphaNumeric();
 
-    connect(&m_linkServer, &QLocalServer::newConnection, this, [this, &gotResults]() {
+    connect(&m_linkServer, &QLocalServer::newConnection, this, [this]() {
         qDebug() << "Client connected, sending out pairs";
         // construct block of data to send
         QByteArray block;
@@ -537,38 +576,18 @@ void create_link::runPrivileged(const QString& offset)
         QLocalSocket* clientConnection = m_linkServer.nextPendingConnection();
         connect(clientConnection, &QLocalSocket::disconnected, clientConnection, &QLocalSocket::deleteLater);
 
-        connect(clientConnection, &QLocalSocket::readyRead, this, [&, clientConnection]() {
-            QDataStream in;
-            quint32 blockSize = 0;
-            in.setDevice(clientConnection);
-
+        connect(clientConnection, &QLocalSocket::readyRead, this, [this, clientConnection]() {
             qDebug() << "Reading path results from client";
             qDebug() << "bytes available" << clientConnection->bytesAvailable();
 
-            // Relies on the fact that QDataStream serializes a quint32 into
-            // sizeof(quint32) bytes
-            if (clientConnection->bytesAvailable() < (int)sizeof(quint32))
-                return;
-            qDebug() << "reading block size";
-            in >> blockSize;
+            QDataStream in(clientConnection);
+            const auto results = readLinkResults(in);
+            if (!results) {
+                return;  // wait for the rest
+            }
+            qDebug() << "numResults" << results->size();
 
-            qDebug() << "blocksize is" << blockSize;
-            qDebug() << "bytes available" << clientConnection->bytesAvailable();
-            if (clientConnection->bytesAvailable() < blockSize || in.atEnd())
-                return;
-
-            quint32 numResults;
-            in >> numResults;
-            qDebug() << "numResults" << numResults;
-
-            for (quint32 i = 0; i < numResults; i++) {
-                FS::LinkResult result;
-                in >> result.src;
-                in >> result.dst;
-                in >> result.err_msg;
-                qint32 err_value;
-                in >> err_value;
-                result.err_value = err_value;
+            for (const auto& result : *results) {
                 if (result.err_value) {
                     qDebug() << "privileged link fail" << result.src << "to" << result.dst << "code" << result.err_value << result.err_msg;
                     emit linkFailed(result.src, result.dst, result.err_msg, result.err_value);
@@ -579,7 +598,7 @@ void create_link::runPrivileged(const QString& offset)
                 }
                 m_path_results.append(result);
             }
-            gotResults = true;
+            m_gotResults = true;
             qDebug() << "results received, closing connection";
             clientConnection->close();
         });
@@ -596,7 +615,7 @@ void create_link::runPrivileged(const QString& offset)
     }
 
     ExternalLinkFileProcess* linkFileProcess = new ExternalLinkFileProcess(serverName, m_useHardLinks, this);
-    connect(linkFileProcess, &ExternalLinkFileProcess::processExited, this, [this, &gotResults]() { emit finishedPrivileged(gotResults); });
+    connect(linkFileProcess, &ExternalLinkFileProcess::processExited, this, [this]() { emit finishedPrivileged(m_gotResults); });
     connect(linkFileProcess, &ExternalLinkFileProcess::finished, linkFileProcess, &QObject::deleteLater);
 
     linkFileProcess->start();
@@ -643,14 +662,19 @@ void ExternalLinkFileProcess::runLinkFile()
 
 bool moveByCopy(const QString& source, const QString& dest)
 {
+    const QFileInfo destInfo(dest);
+    const bool destExisted = destInfo.exists() || destInfo.isSymLink();
     if (!copy(source, dest)()) {  // copy
         qDebug() << "Copy of" << source << "to" << dest << "failed!";
+        if (!destExisted) {
+            deletePath(dest);
+        }
         return false;
     }
     if (!deletePath(source)) {  // remove original
-        qDebug() << "Deletion of" << source << "failed!";
-        return false;
-    };
+        // Everything is at dest now, and source may already be incomplete, so this is not a reason to report a failure.
+        qWarning() << "Moved" << source << "to" << dest << "but could not remove the original";
+    }
     return true;
 }
 
@@ -825,14 +849,20 @@ QString NormalizePath(QString path)
 
 namespace {
 const QString g_badChars = "<>:\"|?*\r\n!";
-QString removeChars(QString source, QChar replace, const QString& extraChars = "")
+QString removeChars(QString source, QChar replace, const QString& extraChars, bool keepSurrogatePairs)
 {
     auto badChars = g_badChars;
     if (!extraChars.isEmpty()) {
         badChars += extraChars;
     }
 
-    for (auto& c : source) {
+    for (qsizetype i = 0; i < source.size(); i++) {
+        auto& c = source[i];
+        if (keepSurrogatePairs && c.isHighSurrogate() && i + 1 < source.size() && source[i + 1].isLowSurrogate() &&
+            QChar::isPrint(QChar::surrogateToUcs4(c, source[i + 1]))) {
+            i++;
+            continue;
+        }
         if (c.unicode() < 0x20 || !c.isPrint() || badChars.contains(c)) {
             c = replace;
         }
@@ -844,12 +874,13 @@ QString removeChars(QString source, QChar replace, const QString& extraChars = "
 
 QString RemoveInvalidFilenameChars(QString string, QChar replaceWith)
 {
-    return removeChars(std::move(string), replaceWith, "\\/");
+    // Instance folders get their names from here. On Windows Java receives paths in the local encoding, which rarely has such characters.
+    return removeChars(std::move(string), replaceWith, "\\/", false);
 }
 
 QString RemoveInvalidPathChars(QString string, QChar replaceWith)
 {
-    return removeChars(std::move(string), replaceWith);
+    return removeChars(std::move(string), replaceWith, "", true);
 }
 
 QString DirNameFromString(QString string, QString inDir)
@@ -1709,7 +1740,7 @@ bool removeFiles(QStringList listFile)
     // For each file
     for (int i = 0; i < listFile.count(); i++) {
         // Remove
-        ret = ret && QFile::remove(listFile.at(i));
+        ret = QFile::remove(listFile.at(i)) && ret;
     }
     return ret;
 }

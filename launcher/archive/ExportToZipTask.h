@@ -21,6 +21,7 @@
 #include <QFileInfoList>
 #include <QFuture>
 #include <QFutureWatcher>
+#include <QPromise>
 
 #include "archive/ArchiveWriter.h"
 #include "tasks/Task.h"
@@ -53,7 +54,7 @@ class ExportToZipTask : public Task {
     virtual void executeTask() override;
     bool abort() override;
 
-    ZipResult exportZip();
+    ZipResult exportZip(const QPromise<ZipResult>& promise);
     void finish();
 
    private:

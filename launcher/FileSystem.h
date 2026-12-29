@@ -40,8 +40,10 @@
 #include "Exception.h"
 #include "Filter.h"
 
+#include <optional>
 #include <system_error>
 
+#include <QDataStream>
 #include <QDir>
 #include <QFlags>
 #include <QLocalServer>
@@ -168,12 +170,22 @@ struct LinkResult {
     int err_value;
 };
 
+/**
+ * @brief Read a message of the elevated link helper protocol
+ * @param in stream on the connection, positioned at the start of the message
+ * @return the contents, or nothing as long as the message has not arrived completely. Nothing is consumed in that case.
+ */
+std::optional<QList<LinkPair>> readLinkPairs(QDataStream& in);
+std::optional<QList<LinkResult>> readLinkResults(QDataStream& in);
+
 class ExternalLinkFileProcess : public QThread {
     Q_OBJECT
    public:
     ExternalLinkFileProcess(QString server, bool useHardLinks, QObject* parent = nullptr)
         : QThread(parent), m_useHardLinks(useHardLinks), m_server(server)
     {}
+    // processExited() is emitted shortly before the thread ends, and its receiver may delete the parent of this object
+    ~ExternalLinkFileProcess() override { wait(); }
 
     void run() override
     {
@@ -274,15 +286,16 @@ class create_link : public QObject {
     int m_linked;
     bool m_debug = false;
     std::error_code m_os_err;
+    bool m_gotResults = false;
 
     QLocalServer m_linkServer;
 };
 
 /**
- * @brief moves a file by renaming it
+ * @brief moves a file by renaming it, or by copying it when it can not be renamed
  * @param source source file path
  * @param dest destination filepath
- *
+ * @return whether everything is at dest. After a copy, parts of source that could not be removed may remain.
  */
 bool move(const QString& source, const QString& dest);
 

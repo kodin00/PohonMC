@@ -36,10 +36,12 @@
 #include "WorldList.h"
 
 #include <FileSystem.h>
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDirIterator>
 #include <QFileSystemWatcher>
 #include <QMimeData>
+#include <QPointer>
 #include <QString>
 #include <QThreadPool>
 #include <QUrl>
@@ -138,17 +140,23 @@ bool WorldList::deleteWorld(int index)
     return false;
 }
 
+bool WorldList::deleteWorldInFolder(const QString& folderName)
+{
+    for (int i = 0; i < m_worlds.size(); i++) {
+        if (m_worlds.at(i).folderName() == folderName)
+            return deleteWorld(i);
+    }
+    return false;
+}
+
 bool WorldList::deleteWorlds(int first, int last)
 {
-    for (int i = first; i <= last; i++) {
-        World& m = m_worlds[i];
-        m.destroy();
+    bool ok = true;
+    // Backwards, so that removed rows do not shift the remaining ones.
+    for (int i = last; i >= first; i--) {
+        ok = deleteWorld(i) && ok;
     }
-    beginRemoveRows(QModelIndex(), first, last);
-    m_worlds.erase(m_worlds.begin() + first, m_worlds.begin() + last + 1);
-    endRemoveRows();
-    emit changed();
-    return true;
+    return ok;
 }
 
 bool WorldList::resetIcon(int row)
@@ -357,7 +365,9 @@ void WorldList::installWorld(QFileInfo filename)
     if (!w.isValid()) {
         return;
     }
-    w.install(m_dir.absolutePath());
+    if (!w.install(m_dir.absolutePath())) {
+        qWarning() << "Failed to install world" << filename.absoluteFilePath();
+    }
 }
 
 bool WorldList::dropMimeData(const QMimeData* data,
@@ -414,21 +424,24 @@ int64_t calculateWorldSize(const QFileInfo& file)
 
 void WorldList::loadWorldsAsync()
 {
+    // The list can be destroyed while the worker threads are busy, so they must not touch it.
+    // The guard is only read on the GUI thread, where the list is destroyed as well.
+    QPointer<WorldList> guard(this);
     for (int i = 0; i < m_worlds.size(); ++i) {
         auto file = m_worlds.at(i).container();
         int row = i;
-        QThreadPool::globalInstance()->start([this, file, row]() mutable {
+        QThreadPool::globalInstance()->start([guard, file, row]() {
             auto size = calculateWorldSize(file);
 
             QMetaObject::invokeMethod(
-                this,
-                [this, size, row, file]() {
-                    if (row < m_worlds.size() && m_worlds[row].container() == file) {
-                        m_worlds[row].setSize(size);
+                qApp,
+                [guard, size, row, file]() {
+                    if (guard && row < guard->m_worlds.size() && guard->m_worlds[row].container() == file) {
+                        guard->m_worlds[row].setSize(size);
 
                         // Notify views
-                        QModelIndex modelIndex = index(row, SizeColumn);
-                        emit dataChanged(modelIndex, modelIndex, { SizeRole });
+                        QModelIndex modelIndex = guard->index(row, SizeColumn);
+                        emit guard->dataChanged(modelIndex, modelIndex, { SizeRole });
                     }
                 },
                 Qt::QueuedConnection);

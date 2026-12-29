@@ -53,6 +53,14 @@ class InstanceTask : public Task, public InstanceName {
 
     QString originalInstanceID() const { return m_original_instance_id; };
 
+    /**
+     * Called once the files of the succeeded task are in the instance folder.
+     *
+     * Until then the commit can fail, so changes to an instance which is already installed belong here. Nothing here can fail the
+     * task any more, but warnings still reach the user. A task which wraps another one has to pass the call on.
+     */
+    virtual void committed() {}
+
    protected:
     void setOverride(bool override, QString instance_id_to_override = {})
     {

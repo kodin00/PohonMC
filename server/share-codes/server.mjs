@@ -34,7 +34,8 @@ function openStore(dataDir, maxBytes) {
         }
         return new ShareStore(databasePath(dataDir), { maxBytes });
     } catch (error) {
-        log('Could not open the database', describeError(error));
+        // No request has arrived yet, so the message cannot quote input, and it is what says why.
+        log('Could not open the database', { ...describeError(error), reason: error.message });
         process.exit(1);
     }
 }
@@ -43,10 +44,12 @@ process.umask(0o077);
 const port = integerSetting('PORT', 8080, 0, 65535);
 const maxStorageMiB = integerSetting('SHARE_MAX_STORAGE_MB', 1024, 1, 1024 * 1024);
 const store = openStore(process.env.DATA_DIR || '/data', maxStorageMiB * MIB);
+// A token read from a file with Windows line endings ends in a carriage return, which no request can send.
+const serviceToken = process.env.SHARE_SERVICE_TOKEN?.trim();
 const server = createShareServer({
     store,
     ...createLimits(),
-    serviceToken: process.env.SHARE_SERVICE_TOKEN,
+    serviceToken,
 });
 let stopping = false;
 let sweeping = false;
@@ -100,7 +103,7 @@ if (!stopping) {
         log('Listening', {
             port: server.address().port,
             maxStorageMiB,
-            serviceToken: process.env.SHARE_SERVICE_TOKEN ? 'set' : 'not set',
+            serviceToken: serviceToken ? 'set' : 'not set',
         });
     });
 }

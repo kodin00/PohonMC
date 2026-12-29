@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
 #include <QMap>
@@ -85,4 +86,13 @@ struct Manifest {
 };
 
 void loadManifest(Flame::Manifest& m, const QString& filepath);
+
+/** Removes the files that are in both versions of a pack from both maps. */
+void removeUnchangedFiles(QMap<int, Flame::File>& oldFiles, QMap<int, Flame::File>& newFiles);
+
+/** Fills in the versions of the files from CurseForge's reply to FlameAPI::getFiles().
+ *
+ *  @throw Json::JsonException
+ */
+void loadFileVersions(QMap<int, Flame::File>& files, const QJsonDocument& reply);
 }  // namespace Flame

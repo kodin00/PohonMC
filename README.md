@@ -26,7 +26,7 @@ Build pengembangan tersedia lewat:
 - [GitHub Actions](https://github.com/kodin00/PohonMC/actions) untuk build cabang `develop` dan `release-*`. Pull request menjalankan pemeriksaan kode dan unit test di Linux.
 - [nightly.link](https://nightly.link/kodin00/PohonMC/workflows/build/develop), yang selalu mengarah ke versi terbaru branch develop
 
-Binary pada build ini menyertakan informasi debug, sehingga ukuran berkasnya lebih besar.
+Build untuk Linux, macOS, dan Windows MinGW adalah build Debug yang menyertakan informasi debug, sehingga ukuran berkasnya lebih besar. Build Windows MSVC dikompilasi dalam mode Release tanpa informasi debug.
 
 ## Berbagi Modpack
 
@@ -55,6 +55,8 @@ Pasang dulu dependensi yang tercantum di [petunjuk build](https://prismlauncher.
 - `make help`: tampilkan daftar target yang tersedia.
 
 Platform dideteksi otomatis dari sistem yang dipakai. Kamu bisa menggantinya dengan `PLATFORM=macos|linux|windows` atau menuliskannya langsung setelah target, misalnya `make build macos`. Jenis build diatur dengan `CONFIG=Debug|Release`, dengan `Debug` sebagai bawaan. Makefile ini menjalankan preset CMake di `CMakePresets.json`, dan semua hasil build disimpan di `build/`.
+
+Mau ikut mengembangkan? Dokumentasi pengembang (dalam bahasa Inggris), termasuk cara menguji, mengonfigurasi, dan merilis, ada di [`dev-docs/`](dev-docs/).
 
 ## Bagian berikut berasal dari README asli Prism Launcher
 

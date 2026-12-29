@@ -235,6 +235,9 @@ void Flame::FileResolvingTask::getFlameProjects()
             qWarning() << "Error while parsing JSON response from Modrinth projects task at" << parse_error.offset
                        << "reason:" << parse_error.errorString();
             qWarning() << *response;
+            step_progress->state = TaskStepState::Failed;
+            stepProgress(*step_progress);
+            emitFailed(tr("Invalid data returned from the API."));
             return;
         }
 

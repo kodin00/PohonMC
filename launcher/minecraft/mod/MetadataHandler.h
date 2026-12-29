@@ -29,9 +29,9 @@ inline ModStruct create(const QDir& index_dir, ModPlatform::IndexedPack& mod_pac
     return Packwiz::V1::createModFormat(index_dir, mod_pack, mod_version);
 }
 
-inline void update(const QDir& index_dir, ModStruct& mod)
+inline bool update(const QDir& index_dir, ModStruct& mod)
 {
-    Packwiz::V1::updateModIndex(index_dir, mod);
+    return Packwiz::V1::updateModIndex(index_dir, mod);
 }
 
 inline void remove(const QDir& index_dir, QString mod_slug)

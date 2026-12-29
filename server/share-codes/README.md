@@ -10,7 +10,7 @@ A small Node service that stores share manifests behind short codes. It runs as 
 | `PUT /api/v1/share-codes/{code}` with a manifest | service token and `X-Share-Write-Secret` | `200 { code, expiresAt: null }`. `404` for unknown and snapshot codes, `403` for a wrong secret. |
 | `DELETE /api/v1/share-codes/{code}` | service token and `X-Share-Write-Secret` | `204`, also when the code is already gone. `403` for a wrong secret, `404` for a snapshot code (snapshots expire by themselves). |
 
-Other methods on a path answer `405` with `Allow` (`POST` on the collection, `GET, PUT, DELETE` on a code). A missing or wrong service token on a route that needs one is `401`. A manifest that fails validation is `422` with a short reason; other errors are `400` (not JSON), `413` (over 4 MiB), `415` (not `application/json`), `429` (rate limited, with `Retry-After`) and `503`. All errors are `{ "error": "<text>" }`.
+Other methods on a path answer `405` with `Allow` (`POST` on the collection, `GET, PUT, DELETE` on a code). A missing or wrong service token on a route that needs one is `401`. A manifest that fails validation is `422` with a short reason; other errors are `400` (not JSON, which includes a body starting with a byte order mark), `413` (over 4 MiB), `415` (not `application/json`), `429` (rate limited, with `Retry-After`) and `503`. All errors are `{ "error": "<text>" }`.
 
 Requests with a valid service token skip the rate limit (30 per 60 s per client and method) and the daily quota (64 MiB of new snapshots per client); all others keep them.
 
@@ -37,7 +37,7 @@ Requests with a valid service token skip the rate limit (30 per 60 s per client 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SHARE_SERVICE_TOKEN` | not set | The bearer token Pohon Craft sends. When unset or empty, every request that needs a token is `401`. |
+| `SHARE_SERVICE_TOKEN` | not set | The bearer token Pohon Craft sends. Whitespace around it is ignored. When unset or empty, every request that needs a token is `401`. |
 | `SHARE_MAX_STORAGE_MB` | `1024` | Size in MiB from which new snapshots are refused with `503`. |
 | `PORT` | `8080` | Port to listen on, on all interfaces. |
 | `DATA_DIR` | `/data` | Directory of the database, `share-codes.db`. The only place the service writes to. |
@@ -111,12 +111,22 @@ docker compose exec -T share-codes node backup.mjs > share-codes.db.new && mv sh
 
 `-T` matters: a terminal would damage the file. The backup is good only if the command succeeds, hence the `&&`. It holds every manifest and the hashes of the write secrets, so keep it private.
 
-To restore, stop the service, replace the database together with its write-ahead log, and start again:
+To restore, stop the service, replace the database together with its write-ahead log, and start again. The file is checked first: when it is empty, cut off, damaged or not a database that this version of the service can open, the middle command fails and the database stays as it is, so do not take the restore as done. The next start deletes the refused file.
 
 ```sh
 docker compose stop share-codes
 docker compose run --rm --no-deps -T share-codes sh -c \
-  'cat > /data/restore.db && rm -f /data/share-codes.db-wal /data/share-codes.db-shm && mv /data/restore.db /data/share-codes.db' \
+  'umask 077 && cat > /data/backup-restore.db &&
+   node -e "
+     const { Database } = require(\"node:sqlite\");
+     const copy = new Database(\"/data/backup-restore.db\", { readOnly: true });
+     const pragma = name => Object.values(copy.prepare(\"PRAGMA \" + name).get())[0];
+     if (pragma(\"quick_check(1)\") !== \"ok\" || pragma(\"user_version\") !== 1 ||
+         pragma(\"page_count\") * pragma(\"page_size\") !== require(\"node:fs\").statSync(\"/data/backup-restore.db\").size)
+       throw new Error(\"The backup is empty, damaged or from another version. Nothing was replaced.\");
+     copy.prepare(\"SELECT expires_at, secret_hash, manifest FROM shares LIMIT 1\").get();
+   " &&
+   rm -f /data/share-codes.db-wal /data/share-codes.db-shm && mv /data/backup-restore.db /data/share-codes.db' \
   < share-codes.db.backup
 docker compose up --detach share-codes
 ```
@@ -129,7 +139,7 @@ Codes made after the backup are gone, and server codes deleted after it are back
 2. Set the new `sha-` tag and run `docker compose up --detach share-codes`.
 3. Check that the container becomes healthy.
 
-To go back, set the old tag. The database carries a version number, and a service that does not know the version refuses to start instead of guessing; then restore the backup from step 1.
+To go back, set the old tag. The database carries a version number, and a service that does not know the version refuses to start instead of guessing (the log says `Unsupported database version`); then restore the backup from step 1.
 
 Dependabot proposes new builds of the pinned Node image. Merging one publishes a new image, which still has to be rolled out.
 

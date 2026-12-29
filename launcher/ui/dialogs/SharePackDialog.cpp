@@ -36,6 +36,11 @@ void SharePackDialog::showForInstance(MinecraftInstance* instance, QWidget* pare
             QMessageBox::warning(parent, tr("Share Modpack"), task.failReason());
         return;
     }
+    if (const auto warnings = task.warnings(); !warnings.isEmpty()) {
+        QMessageBox message(QMessageBox::Warning, tr("Share Modpack"), warnings.join('\n'), QMessageBox::Ok, parent);
+        message.setTextFormat(Qt::PlainText);  // file names may look like markup
+        message.exec();
+    }
 
     QHash<QString, QString> providerDeclarations;
     for (const auto* mod : instance->loaderModList()->allMods()) {

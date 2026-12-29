@@ -66,7 +66,7 @@
 namespace {
 QString serverRequirementsPath(const QDir& dir)
 {
-    return dir.filePath(".pohon-server-requirements.json");
+    return dir.filePath(ModFolderModel::SERVER_REQUIREMENTS_FILE);
 }
 
 QString serverRequirementKey(const QString& fileName)
@@ -124,6 +124,20 @@ bool ModFolderModel::setServerRequirements(const QDir& modsDir, const QMap<QStri
         return false;
     const auto data = QJsonDocument(values).toJson();
     return file.write(data) == data.size() && file.commit();
+}
+
+bool ModFolderModel::moveServerRequirement(const QDir& modsDir, const QString& oldFileName, const QString& newFileName)
+{
+    const auto values = readServerRequirements(modsDir);
+    const auto requirement = serverRequirementIn(values, oldFileName);
+    if (requirement == "unknown" || serverRequirementKey(oldFileName) == serverRequirementKey(newFileName)) {
+        return true;
+    }
+    QMap<QString, QString> changes{ { oldFileName, "unknown" } };
+    if (serverRequirementIn(values, newFileName) == "unknown") {
+        changes.insert(newFileName, requirement);
+    }
+    return setServerRequirements(modsDir, changes);
 }
 
 void ModFolderModel::refreshServerRequirements()

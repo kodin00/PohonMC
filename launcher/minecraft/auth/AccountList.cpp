@@ -448,6 +448,7 @@ bool AccountList::loadList()
     }
 
     QFile file(m_listFilePath);
+    m_listFileUnreadable = file.exists();
 
     // Try to open the file and fail if we can't.
     // TODO: We should probably report this error to the user.
@@ -477,6 +478,7 @@ bool AccountList::loadList()
         return false;
     }
 
+    m_listFileUnreadable = false;
     QJsonObject root = jsonDoc.object();
 
     // Make sure the format version matches.
@@ -484,15 +486,22 @@ bool AccountList::loadList()
     if (listVersion == AccountListVersion::MojangMSA)
         return loadV3(root);
 
-    QString newName = "accounts-old.json";
+    const QString folder = QFileInfo(m_listFilePath).absolutePath();
+    QString newName = FS::PathCombine(folder, FS::DirNameFromString("accounts-old.json", folder));
     qWarning() << "Unknown format version when loading account list. Existing one will be renamed to" << newName;
     // Attempt to rename the old version.
-    file.rename(newName);
+    if (!file.rename(newName)) {
+        qCritical() << "Failed to rename the account list to" << newName << ":" << file.errorString();
+        m_listFileUnreadable = true;
+    }
     return false;
 }
 
 bool AccountList::loadV3(QJsonObject& root)
 {
+    // Whatever is skipped below would be lost with the next save.
+    m_listFileUnreadable = !root.value("accounts").isArray();
+
     beginResetModel();
     QJsonArray accounts = root.value("accounts").toArray();
     for (QJsonValue accountVal : accounts) {
@@ -513,6 +522,7 @@ bool AccountList::loadV3(QJsonObject& root)
             }
         } else {
             qWarning() << "Failed to load an account.";
+            m_listFileUnreadable = true;
         }
     }
     endResetModel();
@@ -536,6 +546,28 @@ bool AccountList::saveList()
         QDir badDir(m_listFilePath);
         badDir.removeRecursively();
     }
+
+    // Never overwrite accounts that could not be read. They may still be recoverable by hand.
+    QString brokenPath;
+    if (m_listFileUnreadable && QFile::exists(m_listFilePath)) {
+        const QString folder = finfo.absolutePath();
+        brokenPath = FS::PathCombine(folder, FS::DirNameFromString(finfo.fileName() + ".broken", folder));
+        if (!QFile::rename(m_listFilePath, brokenPath)) {
+            qCritical() << "Not saving accounts because the unreadable account list" << m_listFilePath << "could not be moved to"
+                        << brokenPath;
+            return false;
+        }
+        QFile::setPermissions(brokenPath, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
+        qWarning() << "The unreadable account list was moved to" << brokenPath;
+    }
+    m_listFileUnreadable = false;
+
+    // Without this, the next start would find no list at all, not even the accounts that can be read.
+    const auto restoreUnreadableList = [this, &brokenPath] {
+        if (!brokenPath.isEmpty() && QFile::rename(brokenPath, m_listFilePath)) {
+            m_listFileUnreadable = true;
+        }
+    };
 
     qDebug() << "Writing account list to" << m_listFilePath;
 
@@ -570,6 +602,7 @@ bool AccountList::saveList()
     // TODO: We should probably report this error to the user.
     if (!file.open(QIODevice::WriteOnly)) {
         qCritical() << QString("Failed to save the account list file %1 (%2).").arg(m_listFilePath).arg(file.errorString()).toUtf8();
+        restoreUnreadableList();
         return false;
     }
 
@@ -581,6 +614,7 @@ bool AccountList::saveList()
         return true;
     } else {
         qDebug() << "Failed to save accounts to" << m_listFilePath << "error:" << file.errorString();
+        restoreUnreadableList();
         return false;
     }
 }

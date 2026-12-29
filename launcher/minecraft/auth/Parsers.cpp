@@ -1,5 +1,4 @@
 #include "Parsers.h"
-#include "Json.h"
 #include "Logging.h"
 
 #include <QDebug>
@@ -294,7 +293,7 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
         return false;
     }
 
-    auto obj = Json::requireObject(doc, "mojang minecraft profile");
+    auto obj = doc.object();
     if (!getString(obj.value("id"), output.id)) {
         qWarning() << "Minecraft profile id is not a string";
         return false;
@@ -335,7 +334,7 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
         return false;
     }
 
-    obj = Json::requireObject(doc, "session texture payload");
+    obj = doc.object();
     auto textures = obj.value("textures");
     if (!textures.isObject()) {
         qWarning() << "No textures array in response";

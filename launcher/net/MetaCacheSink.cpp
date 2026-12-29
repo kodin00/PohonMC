@@ -40,6 +40,7 @@
 #include "Application.h"
 
 #include "net/Logging.h"
+#include "net/NetUtils.h"
 
 namespace Net {
 
@@ -106,8 +107,7 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
             auto expires_header = reply.rawHeader("Expires");
             qCDebug(taskMetaCacheLogC) << "Parsing 'Expires' header with" << expires_header;
 
-            qint64 max_age = QDateTime::fromString(expires_header).toSecsSinceEpoch() - QDateTime::currentSecsSinceEpoch();
-            m_entry->setMaximumAge(max_age);
+            m_entry->setMaximumAge(secondsUntil(expires_header));
         } else {
             m_entry->setMaximumAge(MAX_TIME_TO_EXPIRE);
         }

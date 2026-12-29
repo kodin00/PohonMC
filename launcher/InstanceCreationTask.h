@@ -12,6 +12,9 @@ class InstanceCreationTask : public InstanceTask {
 
     bool abort() override;
 
+    /** Finishes an update: removes the old files which the new version does not have, then calls updateInstalledInstance(). */
+    void committed() override;
+
    protected:
     void executeTask() final override;
 
@@ -34,6 +37,14 @@ class InstanceCreationTask : public InstanceTask {
      */
     virtual std::unique_ptr<MinecraftInstance> createInstance() { return nullptr; }
 
+    /**
+     * Applies the changes an update makes to the installed instance itself, for example its new version.
+     *
+     * This runs when the new files are in the instance folder. Everything before it, the commit included, can still fail or
+     * be aborted, and must leave the installed instance alone.
+     */
+    virtual void updateInstalledInstance(MinecraftInstance& /*newInstance*/) {}
+
     QString getError() const { return m_error_message; }
 
    protected:
@@ -44,10 +55,16 @@ class InstanceCreationTask : public InstanceTask {
     bool m_abort = false;
 
     QStringList m_filesToRemove;
-    ShouldDeleteSaves m_shouldDeleteSaves;
+    ShouldDeleteSaves m_shouldDeleteSaves = ShouldDeleteSaves::NotAsked;
+
+   private:
+    void finishCreation();
+    void prepareUpdate();
 
    private:
     QString m_error_message;
+    //! The folder of the installed instance, which the files of the staging folder will be copied to
+    QDir m_installedRoot;
     std::unique_ptr<MinecraftInstance> m_instance;
     Task::Ptr m_gameFilesTask;
 };

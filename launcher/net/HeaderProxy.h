@@ -37,6 +37,10 @@ class HeaderProxy {
    public:
     virtual QList<HeaderPair> headers(const QNetworkRequest& request) const = 0;
 
+    /// Whether headers() looks at the server and only gives a credential to the right one.
+    /// If not, the headers are not sent again when the request is redirected to a different server.
+    virtual bool checksServer() const { return false; }
+
    public:
     void writeHeaders(QNetworkRequest& request)
     {

@@ -18,8 +18,11 @@
 
 #pragma once
 
+#include <QDateTime>
+#include <QLocale>
 #include <QNetworkReply>
 #include <QSet>
+#include <QTimeZone>
 
 namespace Net {
 inline bool isApplicationError(QNetworkReply::NetworkError x)
@@ -53,5 +56,17 @@ inline bool isServerError(QNetworkReply::NetworkError x)
                                                         // Qt doesn't have it mapped. Unknown covers it
                                                         QNetworkReply::UnknownServerError };
     return errors.contains(x);
+}
+
+/// The seconds until the date in an HTTP header. A date that cannot be read counts as now.
+inline qint64 secondsUntil(const QByteArray& httpDate)
+{
+    // neither the default format nor Qt::RFC2822Date accept the zone "GMT"
+    auto date = QLocale::c().toDateTime(QString::fromLatin1(httpDate.trimmed()), "ddd, dd MMM yyyy HH:mm:ss 'GMT'");
+    if (!date.isValid()) {
+        return 0;
+    }
+    date.setTimeZone(QTimeZone::UTC);
+    return QDateTime::currentDateTimeUtc().secsTo(date);
 }
 }  // namespace Net

@@ -42,7 +42,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QUrlQuery>
+#include <QUrl>
 #include "logs/AnonymizeLog.h"
 
 const std::array<PasteUpload::PasteTypeInfo, 4> PasteUpload::PasteTypes = { { { "0x0.st", "https://0x0.st", "" },
@@ -68,10 +68,8 @@ QNetworkReply* PasteUpload::getReply(QNetworkRequest& request)
             return m_network->post(request, m_log.toUtf8());
         }
         case PasteUpload::Mclogs: {
-            QUrlQuery postData;
-            postData.addQueryItem("content", m_log);
             request.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
-            return m_network->post(request, postData.toString().toUtf8());
+            return m_network->post(request, "content=" + QUrl::toPercentEncoding(m_log));
         }
         case PasteUpload::PasteGG: {
             QJsonObject obj;

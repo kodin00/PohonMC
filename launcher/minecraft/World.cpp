@@ -276,7 +276,6 @@ void World::readFromZip(const QFileInfo& file)
             m_containerOffsetPath = filePath.chopped(levelDat.length());
             m_levelDatTime = file->dateTime();
             loadFromLevelDat(file->readAll());
-            m_isValid = true;
             stop = true;
         }
         return true;
@@ -285,27 +284,42 @@ void World::readFromZip(const QFileInfo& file)
 
 bool World::install(const QString& to, const QString& name)
 {
-    auto finalPath = FS::PathCombine(to, FS::DirNameFromString(m_actualName, to));
+    const auto folderName = FS::DirNameFromString(m_actualName, to);
+    if (folderName.isEmpty()) {
+        return false;
+    }
+    auto finalPath = FS::PathCombine(to, folderName);
     if (!FS::ensureFolderPathExists(finalPath)) {
         return false;
     }
     bool ok = false;
     if (m_containerFile.isFile()) {
         MMCZip::ArchiveReader zip(m_containerFile.absoluteFilePath());
-        ok = !MMCZip::extractSubDir(&zip, m_containerOffsetPath, finalPath);
+        ok = MMCZip::extractSubDir(&zip, m_containerOffsetPath, finalPath).has_value();
     } else if (m_containerFile.isDir()) {
         QString from = m_containerFile.filePath();
-        ok = FS::copy(from, finalPath)();
+        FS::copy folderCopy(from, finalPath);
+        // A running game keeps this file locked, which makes it unreadable on Windows. The game creates a new one for the copy.
+        folderCopy.matcher(Filters::equals("session.lock"));
+        ok = folderCopy();
     }
 
-    if (ok && !name.isEmpty() && m_actualName != name) {
+    if (!ok) {
+        // The folder was created above, so it holds nothing but the incomplete world.
+        FS::deletePath(finalPath);
+        return false;
+    }
+
+    if (!name.isEmpty() && m_actualName != name) {
         QFileInfo finalPathInfo(finalPath);
         World newWorld(finalPathInfo);
         if (newWorld.isValid()) {
-            newWorld.rename(name);
+            if (!newWorld.rename(name)) {
+                qWarning() << "Failed to completely rename the new world" << finalPath << "to" << name;
+            }
         }
     }
-    return ok;
+    return true;
 }
 
 bool World::rename(const QString& newName)
@@ -331,7 +345,9 @@ bool World::rename(const QString& newName)
     dataCompound.put("LevelName", nbt::value_initializer(newName.toUtf8().data()));
     data = serializeLevelDat(worldData.get());
 
-    putLevelDatDataToFS(m_containerFile, data);
+    if (!putLevelDatDataToFS(m_containerFile, data)) {
+        return false;
+    }
 
     m_actualName = newName;
 
@@ -339,9 +355,7 @@ bool World::rename(const QString& newName)
     parentDir.cdUp();
     QFile container(m_containerFile.absoluteFilePath());
     auto dirName = FS::DirNameFromString(m_actualName, parentDir.absolutePath());
-    container.rename(parentDir.absoluteFilePath(dirName));
-
-    return true;
+    return !dirName.isEmpty() && container.rename(parentDir.absoluteFilePath(dirName));
 }
 
 namespace {
@@ -505,14 +519,8 @@ bool World::destroy()
     if (FS::trash(m_containerFile.filePath()))
         return true;
 
-    if (m_containerFile.isDir()) {
-        QDir d(m_containerFile.filePath());
-        return d.removeRecursively();
-    } else if (m_containerFile.isFile()) {
-        QFile file(m_containerFile.absoluteFilePath());
-        return file.remove();
-    }
-    return true;
+    // NOTE: QDir::removeRecursively would empty the target of a symlinked world. This removes only the link.
+    return FS::deletePath(m_containerFile.absoluteFilePath());
 }
 
 bool World::operator==(const World& other) const

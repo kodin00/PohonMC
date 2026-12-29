@@ -81,6 +81,8 @@ bool EnsureMetadataTask::abort()
 {
     // Prevent sending signals to a dead object
     disconnect(this, 0, 0, 0);
+    // The owner may delete the resources now, even if a request is still running
+    m_resources.clear();
 
     if (m_currentTask)
         return m_currentTask->abort();
@@ -127,7 +129,10 @@ void EnsureMetadataTask::executeTask()
             emitFail(resource.value(), resource.key(), RemoveFromList::No);
         m_resources.clear();
 
-        emitSucceeded();
+        // a failed request has already ended the task
+        if (isRunning()) {
+            emitSucceeded();
+        }
     };
 
     connect(version_task.get(), &Task::finished, this, [this, invalidade_leftover] {
@@ -318,7 +323,7 @@ Task::Ptr EnsureMetadataTask::modrinthProjectsTask()
                 continue;
             }
 
-            auto hash = addonIds.find(pack.addonId.toString()).value();
+            auto hash = addonIds.value(pack.addonId.toString());
 
             auto resource_iter = m_resources.find(hash);
             if (resource_iter == m_resources.end()) {
@@ -450,8 +455,15 @@ Task::Ptr EnsureMetadataTask::flameProjectsTask()
                 auto entry_obj = Json::requireObject(entry);
 
                 auto id = QString::number(Json::requireInteger(entry_obj, "id"));
-                auto hash = addonIds.find(id).value();
-                auto resource = m_resources.find(hash).value();
+                auto hash = addonIds.value(id);
+
+                auto resource_iter = m_resources.find(hash);
+                if (resource_iter == m_resources.end()) {
+                    qWarning() << "Invalid project id from the API response.";
+                    continue;
+                }
+
+                auto* resource = resource_iter.value();
 
                 ModPlatform::IndexedPack pack;
                 try {

@@ -72,8 +72,7 @@ void DataMigrationTask::copyFinished()
     disconnect(&m_copyFutureWatcher, &QFutureWatcher<bool>::finished, this, &DataMigrationTask::copyFinished);
     disconnect(&m_copyFutureWatcher, &QFutureWatcher<bool>::canceled, this, &DataMigrationTask::copyAborted);
 
-    // FS::copy's return value only reflects the last file it copied, so also check the failure list.
-    if (!m_copyFuture.isValid() || !m_copyFuture.result() || m_copy.totalFailed() > 0) {
+    if (!m_copyFuture.isValid() || !m_copyFuture.result()) {
         emitFailed(tr("Some paths could not be copied!"));
         return;
     }
@@ -177,6 +176,8 @@ Filter sameLayoutDataFilter(const QStringList& configFiles)
     filters.append(startsWith("java/"));
     filters.append(startsWith("catpacks/"));
     filters.append(startsWith("iconthemes/"));
+    // The launcher does not download these on its own, and the copied settings name the language in use.
+    filters.append(startsWith("translations/"));
     filters.append(regexp(QRegularExpression("^[^/]+_nomigrate\\.txt$")));
     return any(std::move(filters));
 }

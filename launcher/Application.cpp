@@ -102,6 +102,7 @@
 #include <QLockFile>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
+#include <QPointer>
 #include <QPushButton>
 #include <QStringList>
 #include <QStringLiteral>
@@ -1311,7 +1312,11 @@ bool Application::createSetupWizard()
 bool Application::updaterEnabled()
 {
 #if defined(Q_OS_MAC)
+#if defined(SPARKLE_ENABLED)
     return BuildConfig.UPDATER_ENABLED;
+#else
+    return false;  // Sparkle is the only updater on macOS
+#endif
 #else
     return BuildConfig.UPDATER_ENABLED && QFileInfo(FS::PathCombine(m_rootPath, updaterBinaryName())).isFile();
 #endif
@@ -1358,6 +1363,17 @@ void Application::setupWizardFinished(int status)
     performMainStartupAction();
 }
 
+void Application::showUnknownProfileMessage(const QString& instanceName, const QString& profile)
+{
+    auto* messageBox = CustomMessageBox::selectable(
+        showMainWindow(false), tr("Launch Failed"),
+        tr("\"%1\" was not launched because there is no account with the profile name \"%2\", or more than one.")
+            .arg(instanceName, profile),
+        QMessageBox::Warning);
+    messageBox->setAttribute(Qt::WA_DeleteOnClose);
+    messageBox->open();
+}
+
 void Application::performMainStartupAction()
 {
     m_status = Application::Initialized;
@@ -1380,15 +1396,19 @@ void Application::performMainStartupAction()
             if (!m_profileToUse.isEmpty()) {
                 accountToUse = accounts()->getAccountByProfileName(m_profileToUse);
                 if (!accountToUse) {
-                    return;
+                    qWarning() << "   Not launching because" << m_profileToUse << "does not resolve to exactly one account";
+                    showUnknownProfileMessage(inst->name(), m_profileToUse);
+                } else {
+                    qDebug() << "   Launching with account" << m_profileToUse;
                 }
-                qDebug() << "   Launching with account" << m_profileToUse;
             }
 
-            launch(inst, m_launchOffline ? LaunchMode::Offline : LaunchMode::Normal, targetToJoin, accountToUse, m_offlineName);
+            if (accountToUse || m_profileToUse.isEmpty()) {
+                launch(inst, m_launchOffline ? LaunchMode::Offline : LaunchMode::Normal, targetToJoin, accountToUse, m_offlineName);
 
-            if (!m_showMainWindow) {
-                return;
+                if (!m_showMainWindow) {
+                    return;
+                }
             }
         }
     }
@@ -1502,6 +1522,7 @@ void Application::messageReceived(const QByteArray& message)
             if (!accountObject) {
                 qWarning() << "Launch command requires the specified profile to be valid. " << profile
                            << "does not resolve to any account.";
+                showUnknownProfileMessage(instance->name(), profile);
                 return;
             }
         }
@@ -2206,6 +2227,20 @@ QString Application::resolveLegacyDataPath(const QString& defaultDataPath, QStri
 void Application::triggerUpdateCheck()
 {
     if (m_updater) {
+        // Installing an update quits without closing the windows, so nothing would save the open instance pages afterwards.
+        QList<QPointer<InstanceWindow>> windows;
+        {
+            QMutexLocker locker(&m_instanceExtrasMutex);
+            for (const auto& [id, extras] : m_instanceExtras) {
+                windows.append(extras.window);
+            }
+        }
+        for (const auto& window : windows) {
+            if (window && !window->saveAll()) {
+                return;
+            }
+        }
+
         qDebug() << "Checking for updates.";
         m_updater->setBetaAllowed(false);  // There are no other channels than stable
         m_updater->checkForUpdates();

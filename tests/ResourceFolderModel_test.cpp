@@ -43,6 +43,7 @@
 
 #include <minecraft/mod/ModFolderModel.h>
 #include <minecraft/mod/ResourceFolderModel.h>
+#include <minecraft/mod/tasks/ResourceFolderLoadTask.h>
 
 // Only stops a hung update from blocking the suite. It is generous because file
 // access on a busy CI runner can stall for many seconds.
@@ -277,6 +278,52 @@ class ResourceFolderModelTest : public QObject {
         QVERIFY(ModFolderModel::setServerRequirement(model.dir(), "supercoolmod.jar", "unknown"));
         model.refreshServerRequirements();
         QVERIFY(model.data(cell, Qt::DisplayRole).toString().isEmpty());
+    }
+
+    void test_moveServerRequirement()
+    {
+        QTemporaryDir tmp;
+        const QDir mods(tmp.path());
+
+        QVERIFY(ModFolderModel::setServerRequirement(mods, "mod-1.jar", "required"));
+        QVERIFY(ModFolderModel::moveServerRequirement(mods, "mod-1.jar", "mod-2.jar"));
+        QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-1.jar"), "unknown");
+        QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-2.jar"), "required");
+
+        // the same mod, only disabled
+        QVERIFY(ModFolderModel::moveServerRequirement(mods, "mod-2.jar.disabled", "mod-2.jar"));
+        QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-2.jar"), "required");
+
+        QVERIFY(ModFolderModel::moveServerRequirement(mods, "mod-2.jar.disabled", "mod-3.jar"));
+        QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-2.jar"), "unknown");
+        QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-3.jar"), "required");
+
+        // nothing to carry over
+        QVERIFY(ModFolderModel::moveServerRequirement(mods, "other.jar", "mod-3.jar"));
+        QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-3.jar"), "required");
+
+        // a choice made for the new file wins
+        QVERIFY(ModFolderModel::setServerRequirement(mods, "mod-4.jar", "optional"));
+        QVERIFY(ModFolderModel::moveServerRequirement(mods, "mod-3.jar", "mod-4.jar"));
+        QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-3.jar"), "unknown");
+        QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-4.jar"), "optional");
+    }
+
+    void test_serverRequirementsAreNotAMod()
+    {
+        QTemporaryDir tmp;
+        QDir mods(tmp.path());
+        QVERIFY(QFile::copy(QFINDTESTDATA("testdata/Resources/supercoolmod.jar"), mods.filePath("supercoolmod.jar")));
+        QVERIFY(ModFolderModel::setServerRequirement(mods, "supercoolmod.jar", "required"));
+
+        // Windows does not treat the leading dot as hidden, so list hidden files to get the same entries everywhere.
+        mods.setFilter(QDir::Readable | QDir::NoDotAndDotDot | QDir::Files | QDir::Dirs | QDir::Hidden);
+        QCOMPARE(mods.entryList().size(), 2);
+
+        ResourceFolderLoadTask task(mods, mods, false, false, [](const QFileInfo& file) { return new Mod(file); });
+        task.start();
+        QVERIFY(task.wasSuccessful());
+        QCOMPARE(task.result()->resources.keys(), QStringList({ "supercoolmod.jar" }));
     }
 
     void test_serverRequirementSort()

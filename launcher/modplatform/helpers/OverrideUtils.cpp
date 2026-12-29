@@ -1,5 +1,6 @@
 #include "OverrideUtils.h"
 
+#include <QDir>
 #include <QDirIterator>
 
 #include "FileSystem.h"
@@ -26,7 +27,7 @@ void createOverrides(const QString& name, const QString& parent_folder, const QS
         QFileInfo info(override_file_path);
         if (info.isFile()) {
             // Absolute path with temp directory -> relative path
-            override_file_path = override_file_path.split(name).last().remove(0, 1);
+            override_file_path = QDir(override_path).relativeFilePath(override_file_path);
 
             file.write(override_file_path.toUtf8());
             file.write("\n");

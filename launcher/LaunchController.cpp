@@ -451,6 +451,7 @@ void LaunchController::readyForLaunch()
 
     QString error;
     if (!m_profiler->check(&error)) {
+        m_launcher->disconnect(this);  // the end of the process would be reported as well
         m_launcher->abort();
         emitFailed("Profiler startup failed!");
         QMessageBox::critical(m_parentWidget, tr("Error!"), tr("Profiler check for %1 failed: %2").arg(m_profiler->name(), error));
@@ -471,6 +472,7 @@ void LaunchController::readyForLaunch()
         m_launcher->proceed();
     });
     connect(profilerInstance, &BaseProfiler::abortLaunch, [this](const QString& message) {
+        m_launcher->disconnect(this);  // the end of the process would be reported as well
         QMessageBox msg;
         msg.setText(tr("Couldn't start the profiler: %1").arg(message));
         msg.setWindowTitle(tr("Error"));

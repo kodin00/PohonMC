@@ -92,9 +92,12 @@ class ModFolderModel : public ResourceFolderModel {
     bool isValid();
 
     // Per-instance, user-confirmed classification. Unknown is the default.
+    static constexpr QLatin1String SERVER_REQUIREMENTS_FILE{ ".pohon-server-requirements.json" };
     static QString serverRequirement(const QDir& modsDir, const QString& fileName);
     static bool setServerRequirement(const QDir& modsDir, const QString& fileName, const QString& requirement);
     static bool setServerRequirements(const QDir& modsDir, const QMap<QString, QString>& requirements);
+    /** Moves a saved classification to the file that replaces oldFileName. One the new file already has is kept. */
+    static bool moveServerRequirement(const QDir& modsDir, const QString& oldFileName, const QString& newFileName);
     /** Re-reads the saved classification for every listed mod and refreshes the Server Requirement column. */
     void refreshServerRequirements();
 

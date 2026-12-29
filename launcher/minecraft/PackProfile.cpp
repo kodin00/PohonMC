@@ -139,7 +139,7 @@ static ComponentPtr componentFromJsonV1(PackProfile* parent, const QString& comp
     component->m_cachedName = obj.value("cachedName").toString();
     Meta::parseRequires(obj, &component->m_cachedRequires, "cachedRequires");
     Meta::parseRequires(obj, &component->m_cachedConflicts, "cachedConflicts");
-    component->m_cachedVolatile = obj.value("volatile").toBool();
+    component->m_cachedVolatile = obj.value("cachedVolatile").toBool();
     bool disabled = obj.value("disabled").toBool();
     component->setEnabled(!disabled);
     return component;

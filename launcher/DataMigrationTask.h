@@ -84,7 +84,7 @@ bool commitStagedCopy(const QString& stagingPath, const QString& targetPath, QSt
 Filter launcherDataFilter(const QStringList& configFiles);
 
 /// launcherDataFilter() plus what a launcher with our exact data layout also keeps: skins, managed Java runtimes,
-/// cat packs, icon themes and the top-level "*_nomigrate.txt" answers to earlier migration prompts.
+/// cat packs, icon themes, translations and the top-level "*_nomigrate.txt" answers to earlier migration prompts.
 Filter sameLayoutDataFilter(const QStringList& configFiles);
 
 }  // namespace DataMigration

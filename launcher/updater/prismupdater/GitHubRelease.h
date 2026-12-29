@@ -42,6 +42,12 @@ struct GitHubReleaseAsset {
     bool isValid() { return id > 0; }
 };
 
+/// Whether the name of a release asset says that it is built for 64-bit ARM.
+inline bool isArmAsset(const QString& name)
+{
+    return name.contains("arm64", Qt::CaseInsensitive) || name.contains("aarch64", Qt::CaseInsensitive);
+}
+
 struct GitHubRelease {
     int id = -1;
     QString name;

@@ -54,7 +54,7 @@ bool fail(QString* error, const QString& message)
 }
 bool safeText(const QJsonValue& v, int max = 256)
 {
-    return v.isString() && !v.toString().trimmed().isEmpty() && v.toString().size() <= max &&
+    return v.isString() && !v.toString().trimmed().isEmpty() && v.toString().toUcs4().size() <= max &&
            !v.toString().contains(QRegularExpression(QStringLiteral("[\\x00-\\x1f\\x7f]")));
 }
 
@@ -177,7 +177,9 @@ bool SharePack::validate(const QJsonObject& obj, QString* error)
             return fail(error, QObject::tr("Invalid game dependency."));
     if (obj.contains("pohonServer")) {
         const auto server = obj.value("pohonServer").toObject();
-        if (!obj.value("pohonServer").isObject() || !safeText(server.value("name"), 64) || !validAddress(server.value("address")))
+        if (!safeText(server.value("name"), 64))
+            return fail(error, QObject::tr("Invalid server name in share code."));
+        if (!validAddress(server.value("address")))
             return fail(error, QObject::tr("Invalid server address in share code."));
     }
     if (!obj.value("files").isArray())
@@ -263,8 +265,9 @@ QJsonObject SharePack::knownEnv(bool fromModrinth, ModPlatform::Side side, const
 
 QString SharePack::sanitizeText(const QString& text, int max)
 {
-    static const QRegularExpression controls(QStringLiteral("[\\x00-\\x1f\\x7f]"));
-    QString out = text;
+    static const QRegularExpression controls(QStringLiteral("[\\x00-\\x1f\\x7f-\\x9f]"));
+    // Turns unpaired surrogates, which the service refuses, into U+FFFD.
+    QString out = QString::fromStdU32String(text.toStdU32String());
     out.remove(controls);
     out = out.trimmed();
     if (out.size() > max) {
@@ -600,6 +603,7 @@ void SharePackExportTask::executeTask()
                                                    pinnedDownloads, candidates);
     m_task = task;
     propagateFromOther(task.get());
+    connect(task.get(), &Task::warningLogged, this, &SharePackExportTask::logWarning);
     connect(task.get(), &Task::abortStatusChanged, this, &Task::setAbortable);
     connect(task.get(), &Task::failed, this, &SharePackExportTask::emitFailed);
     connect(task.get(), &Task::aborted, this, &SharePackExportTask::emitAborted);

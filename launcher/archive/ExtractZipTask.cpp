@@ -18,6 +18,7 @@
 #include "ExtractZipTask.h"
 #include <QtConcurrent>
 #include "FileSystem.h"
+#include "MMCZip.h"
 #include "archive/ArchiveReader.h"
 #include "archive/ArchiveWriter.h"
 
@@ -25,12 +26,14 @@ namespace MMCZip {
 
 void ExtractZipTask::executeTask()
 {
-    m_zipFuture = QtConcurrent::run(QThreadPool::globalInstance(), [this]() { return extractZip(); });
+    // m_zipFuture may not be set yet when the thread starts, so the thread only looks at the promise
+    m_zipFuture =
+        QtConcurrent::run(QThreadPool::globalInstance(), [this](QPromise<ZipResult>& promise) { promise.addResult(extractZip(promise)); });
     connect(&m_zipWatcher, &QFutureWatcher<ZipResult>::finished, this, &ExtractZipTask::finish);
     m_zipWatcher.setFuture(m_zipFuture);
 }
 
-auto ExtractZipTask::extractZip() -> ZipResult
+auto ExtractZipTask::extractZip(const QPromise<ZipResult>& promise) -> ZipResult
 {
     auto target = m_outputDir.absolutePath();
     auto target_top_dir = QUrl::fromLocalFile(target);
@@ -53,12 +56,12 @@ auto ExtractZipTask::extractZip() -> ZipResult
     setProgress(0, m_input.getFiles().count());
     ZipResult result;
     auto fileName = m_input.getZipName();
-    if (!m_input.parse([this, &result, &target, &target_top_dir, ext, &extracted](ArchiveReader::File* f) {
-            if (m_zipFuture.isCanceled())
+    if (!m_input.parse([this, &promise, &result, &target, &target_top_dir, ext, &extracted](ArchiveReader::File* f) {
+            if (promise.isCanceled())
                 return false;
             setProgress(m_progress + 1, m_progressTotal);
             QString file_name = f->filename();
-            if (!file_name.startsWith(m_subdirectory)) {
+            if (!isInFolder(QDir::fromNativeSeparators(file_name), m_subdirectory)) {
                 f->skip();
                 return true;
             }

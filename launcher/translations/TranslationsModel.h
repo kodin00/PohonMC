@@ -43,6 +43,11 @@ class TranslationsModel : public QAbstractListModel {
     void downloadIndex();
     void setUseSystemLocale(bool useSystemLocale) const;
 
+   signals:
+    void downloadFailed(const QString& message);
+    // the saved language was missing before, but can be used now
+    void savedLanguageRestored();
+
    private:
     int columnCount(const QModelIndex& parent) const override;
 
@@ -54,7 +59,7 @@ class TranslationsModel : public QAbstractListModel {
 
    private slots:
     void indexReceived();
-    void indexFailed(const QString& reason) const;
+    void indexFailed(const QString& reason);
     void dlFailed(const QString& reason);
     void dlGood();
     void translationDirChanged(const QString& path);

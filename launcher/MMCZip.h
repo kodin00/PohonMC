@@ -62,6 +62,11 @@ bool createModdedJar(QString sourceJarPath, QString targetJarPath, const QList<M
 #endif
 
 /**
+ * Whether the entry of an archive is in a folder. "pack2/file" is not in the folder "pack", although it starts with its name.
+ */
+bool isInFolder(const QString& path, const QString& folder);
+
+/**
  * Extract a subdirectory from an archive
  */
 std::optional<QStringList> extractSubDir(ArchiveReader* zip, const QString& subdir, const QString& target);

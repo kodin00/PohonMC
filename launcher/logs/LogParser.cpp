@@ -57,7 +57,7 @@ std::optional<LogParser::LogEntry> LogParser::parseAttributes()
                 m_parser.raiseError("log4j:Event Missing required attribute: timestamp");
                 return {};
             }
-            entry.timestamp = QDateTime::fromSecsSinceEpoch(value.trimmed().toLongLong());
+            entry.timestamp = QDateTime::fromMSecsSinceEpoch(value.trimmed().toLongLong());
         } else if (name == "level"_L1) {
             entry.levelText = value.trimmed().toString();
             entry.level = MessageLevel::fromName(entry.levelText);
@@ -145,9 +145,20 @@ std::optional<LogParser::ParsedItem> LogParser::parseNext()
     }
 
     if (isCompleteLog4j) {
-        return parseLog4J();
+        auto item = parseLog4J();
+        if (m_error.has_value()) {
+            // the event is complete, it would fail again together with every following line
+            m_buffer.clear();
+        }
+        return item;
     } else {
         if (isPotentialLog4JStart(m_buffer)) {
+            // more lines only help an unfinished event, any other error would hold back the rest of the log
+            if (m_parser.hasError() && m_parser.error() != QXmlStreamReader::PrematureEndOfDocumentError) {
+                auto text = QString(m_buffer);
+                m_buffer.clear();
+                return LogParser::PlainText{ text };
+            }
             m_partialData = QString(m_buffer);
             return LogParser::Partial{ QString(m_buffer) };
         }

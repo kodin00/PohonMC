@@ -1,5 +1,9 @@
 #include "PackManifest.h"
+
+#include <QDebug>
+
 #include "Json.h"
+#include "modplatform/flame/FlameModIndex.h"
 
 static void loadFileV1(Flame::File& f, QJsonObject& file)
 {
@@ -68,4 +72,31 @@ void Flame::loadManifest(Flame::Manifest& m, const QString& filepath)
         throw JSONValidationError(QString("Unknown manifest version (%1)").arg(m.manifestVersion));
     }
     loadManifestV1(m, obj);
+}
+
+void Flame::removeUnchangedFiles(QMap<int, Flame::File>& oldFiles, QMap<int, Flame::File>& newFiles)
+{
+    for (auto file = newFiles.begin(); file != newFiles.end();) {
+        // Both maps are keyed by file ID, so an updated mod has another key
+        if (oldFiles.remove(file.key()) == 0) {
+            ++file;
+            continue;
+        }
+
+        qDebug() << "Removed file at" << file->targetFolder << "with id" << file->fileId << "from list of downloads";
+        file = newFiles.erase(file);
+    }
+}
+
+void Flame::loadFileVersions(QMap<int, Flame::File>& files, const QJsonDocument& reply)
+{
+    const auto entries = Json::requireArray(Json::requireObject(reply), "data");
+    for (auto entry : entries) {
+        auto entry_obj = Json::requireObject(entry);
+
+        Flame::File file;
+        // We don't care about blocked mods, we just need local data to delete the file
+        file.version = FlameMod::loadIndexedPackVersion(entry_obj);
+        files.insert(Json::requireInteger(entry_obj, "id"), file);
+    }
 }

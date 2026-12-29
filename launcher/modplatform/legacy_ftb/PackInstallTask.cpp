@@ -111,6 +111,10 @@ void PackInstallTask::unzip()
 
 void PackInstallTask::onUnzipFinished()
 {
+    if (!m_extractFuture.result()) {
+        emitFailed(tr("Failed to extract modpack"));
+        return;
+    }
     install();
 }
 

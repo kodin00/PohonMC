@@ -1,8 +1,10 @@
 #include <QTest>
 
 #include <settings/INIFile.h>
+#include <settings/INISettingsObject.h>
 #include <QList>
 #include <QSettings>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QVariant>
 #include "FileSystem.h"
@@ -189,6 +191,43 @@ PreLaunchCommand=)";
 #if defined(Q_OS_WIN)
         FS::deletePath(fileName);
 #endif
+    }
+
+    void test_fallbackSettings_data()
+    {
+        QTest::addColumn<bool>("preferredExists");
+        QTest::addColumn<bool>("folderExists");
+        QTest::addColumn<QString>("message");
+        QTest::addColumn<QString>("value");
+        QTest::newRow("only the fallback") << false << true << "Copied settings from" << "fallback";
+        QTest::newRow("both files") << true << true << "" << "preferred";
+        QTest::newRow("copy fails") << false << false << "Could not copy settings from" << "default";
+    }
+
+    void test_fallbackSettings()
+    {
+        QFETCH(bool, preferredExists);
+        QFETCH(bool, folderExists);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto fallback = dir.filePath("fallback.cfg");
+        const auto preferred = dir.filePath(folderExists ? "preferred.cfg" : "missing/preferred.cfg");
+        FS::write(fallback, "Name=fallback\n");
+        if (preferredExists) {
+            FS::write(preferred, "Name=preferred\n");
+        }
+
+        static QStringList s_messages;
+        s_messages.clear();
+        const auto oldHandler =
+            qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& message) { s_messages.append(message); });
+        INISettingsObject settings(QStringList{ preferred, fallback });
+        qInstallMessageHandler(oldHandler);
+
+        settings.registerSetting("Name", "default");
+        QTEST(settings.get("Name").toString(), "value");
+        QTEST(s_messages.filter("settings from").join('\n').section(" \"", 0, 0), "message");
     }
 };
 

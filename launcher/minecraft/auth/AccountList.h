@@ -163,4 +163,7 @@ class AccountList : public QAbstractListModel {
      * Ignored if m_listFilePath is blank.
      */
     bool m_autosave = false;
+
+    //! True if the existing account list file could not be loaded completely. It is set aside instead of being overwritten.
+    bool m_listFileUnreadable = false;
 };

@@ -141,9 +141,9 @@ QString findMangoHud()
 QString find(QString libName)
 {
 #ifdef __GLIBC__
-    const char* library = libName.toLocal8Bit().constData();
+    const QByteArray library = libName.toLocal8Bit();
 
-    void* handle = dlopen(library, RTLD_NOW);
+    void* handle = dlopen(library.constData(), RTLD_NOW);
     if (!handle) {
         qCritical() << "dlopen() failed:" << dlerror();
         return {};
