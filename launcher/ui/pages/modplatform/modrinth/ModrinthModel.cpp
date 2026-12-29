@@ -148,10 +148,7 @@ void ModpackListModel::performPaginatedSearch()
                 searchRequestFailed(reason, network_error_code);
             };
             callbacks.on_succeed = [this](auto& pack) { searchRequestForOneSucceeded(pack); };
-            callbacks.on_abort = [this] {
-                qCritical() << "Search task aborted by an unknown reason!";
-                searchRequestFailed("Aborted", 0);
-            };
+            callbacks.on_abort = [this] { searchRequestAborted(); };
             auto project = std::make_shared<ModPlatform::IndexedPack>();
             project->addonId = projectId;
             if (auto job = api.getProjectInfo({ project }, std::move(callbacks), false); job) {
@@ -168,10 +165,7 @@ void ModpackListModel::performPaginatedSearch()
 
     callbacks.on_succeed = [this](auto& doc) { searchRequestFinished(doc); };
     callbacks.on_fail = [this](QString reason, int network_error_code) { searchRequestFailed(reason, network_error_code); };
-    callbacks.on_abort = [this] {
-        qCritical() << "Search task aborted by an unknown reason!";
-        searchRequestFailed("Aborted", 0);
-    };
+    callbacks.on_abort = [this] { searchRequestAborted(); };
 
     auto netJob = api.searchProjects({ ModPlatform::ResourceType::Modpack, m_nextSearchOffset, m_currentSearchTerm, sort, m_filter->loaders,
                                        m_filter->versions, ModPlatform::Side::NoSide, m_filter->categoryIds, m_filter->openSource },
@@ -184,8 +178,9 @@ void ModpackListModel::performPaginatedSearch()
 void ModpackListModel::refresh()
 {
     if (hasActiveSearchJob()) {
-        m_jobPtr->abort();
+        // abort() reports the abort before it returns
         m_searchState = ResetRequested;
+        m_jobPtr->abort();
         return;
     }
 
@@ -345,6 +340,18 @@ void ModpackListModel::searchRequestFailed(QString reason, int network_error_cod
         m_nextSearchOffset = 0;
         performPaginatedSearch();
     } else {
+        m_searchState = Finished;
+    }
+}
+
+void ModpackListModel::searchRequestAborted()
+{
+    m_jobPtr.reset();
+
+    if (m_searchState == ResetRequested) {
+        refresh();
+    } else {
+        qCritical() << "Search task aborted by an unknown reason!";
         m_searchState = Finished;
     }
 }

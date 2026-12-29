@@ -116,8 +116,9 @@ void Technic::ListModel::searchWithTerm(const QString& term)
     }
     currentSearchTerm = term;
     if (hasActiveSearchJob()) {
-        jobPtr->abort();
+        // abort() reports the abort before it returns
         searchState = ResetRequested;
+        jobPtr->abort();
         return;
     }
 
@@ -163,6 +164,7 @@ void Technic::ListModel::performSearch()
     jobPtr->start();
     connect(netJob.get(), &NetJob::succeeded, this, [this, response] { searchRequestFinished(response); });
     connect(netJob.get(), &NetJob::failed, this, &ListModel::searchRequestFailed);
+    connect(netJob.get(), &NetJob::aborted, this, &ListModel::searchRequestFailed);
 }
 
 void Technic::ListModel::searchRequestFinished(QByteArray* responsePtr)
@@ -265,6 +267,7 @@ void Technic::ListModel::searchRequestFailed()
         beginResetModel();
         modpacks.clear();
         endResetModel();
+        searchState = None;
 
         performSearch();
     } else {

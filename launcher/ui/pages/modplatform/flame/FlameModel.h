@@ -50,6 +50,7 @@ class ListModel : public QAbstractListModel {
 
     void searchRequestFinished(QList<ModPlatform::IndexedPack::Ptr>&);
     void searchRequestFailed(QString reason);
+    void searchRequestAborted();
     void searchRequestForOneSucceeded(ModPlatform::IndexedPack::Ptr);
 
    private:
