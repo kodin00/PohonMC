@@ -109,6 +109,22 @@ class SharePackTest : public QObject {
         QVERIFY(!out.contains("version"));
         QCOMPARE(SharePack::sanitizeText(QString(QChar(0xa0)) + QChar(0xa1)), QString(QChar(0xa1)));
     }
+    void exportReplacesUnpairedSurrogates()
+    {
+        // JSON can hold a cut-off emoji as an escape, and the service refuses it.
+        const auto text = QJsonDocument::fromJson(R"({"name":"Bad \u0007\ud83d"})").object()["name"].toString();
+        QVERIFY(!text.isValidUtf16());
+        auto file = downloadable("mods/a.jar");
+        file["name"] = text;
+        auto m = withFiles({ file });
+        m["name"] = QString(QChar(0xde00)) + "Pack";
+        const auto sanitised = SharePack::sanitizeForExport(m);
+        QVERIFY(SharePack::validate(sanitised));
+        QCOMPARE(sanitised["name"].toString(), QString(QChar(0xfffd)) + "Pack");
+        QCOMPARE(sanitised["files"].toArray()[0].toObject()["name"].toString(), "Bad " + QString(QChar(0xfffd)));
+        const QString emoji = QString::fromUtf8("\xf0\x9f\x98\x80");
+        QCOMPARE(SharePack::sanitizeText(emoji), emoji);
+    }
     void exportHandlesUnshippableEntries()
     {
         auto badHash = downloadable("mods/hash.jar");

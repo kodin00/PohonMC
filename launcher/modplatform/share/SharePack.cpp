@@ -266,7 +266,8 @@ QJsonObject SharePack::knownEnv(bool fromModrinth, ModPlatform::Side side, const
 QString SharePack::sanitizeText(const QString& text, int max)
 {
     static const QRegularExpression controls(QStringLiteral("[\\x00-\\x1f\\x7f-\\x9f]"));
-    QString out = text;
+    // Turns unpaired surrogates, which the service refuses, into U+FFFD.
+    QString out = QString::fromStdU32String(text.toStdU32String());
     out.remove(controls);
     out = out.trimmed();
     if (out.size() > max) {
