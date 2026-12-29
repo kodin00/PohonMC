@@ -16,13 +16,13 @@ It does the following:
 
 - Waits for a launch script on stdin.
 - Consumes the launch script you feed it.
-- Proceeds with launch when it gets the `launcher` command.
+- Proceeds with launch when it gets the `launch` command.
 
 If "abort" is sent, the process will exit.
 
 This means the process is essentially idle until the final command is sent. You can, for example, attach a profiler before you send it.
 
-The `standard` and `legacy` launchers are available.
+The script's `launcher` line selects which implementation runs: `standard` or `legacy`.
 
 - `standard` can handle launching any Minecraft version, at the cost of some extra features `legacy` enables (custom window icon and title).
 - `legacy` is intended for use with Minecraft versions < 1.6 and is deprecated.
@@ -57,6 +57,7 @@ windowParams 854x480
 userName CENSORED
 sessionId token:CENSORED:CENSORED
 launcher standard
+launch
 ```
 
 Available under `GPL-3.0-only` (with classpath exception), sublicensed from its original `Apache-2.0` codebase
