@@ -66,7 +66,7 @@ QByteArray toText(const QJsonArray& array)
 static bool isBinaryJson(const QByteArray& data)
 {
     decltype(QJsonDocument::BinaryFormatTag) tag = QJsonDocument::BinaryFormatTag;
-    return memcmp(data.constData(), &tag, sizeof(QJsonDocument::BinaryFormatTag)) == 0;
+    return data.size() >= qsizetype(sizeof(tag)) && memcmp(data.constData(), &tag, sizeof(tag)) == 0;
 }
 QJsonDocument requireDocument(const QByteArray& data, const QString& what)
 {
