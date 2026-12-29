@@ -136,7 +136,10 @@ void WorldListPage::closedImpl()
 
 WorldListPage::~WorldListPage()
 {
-    m_worlds->stopWatching();
+    // An instance that is removed takes its world list along before its closed window is deleted.
+    if (m_worlds) {
+        m_worlds->stopWatching();
+    }
     delete ui;
 }
 
