@@ -93,6 +93,23 @@ class PackProfileTest : public QObject {
         QCOMPARE(third->m_version, QString("2"));
         QVERIFY(std::holds_alternative<UpdateActionNone>(third->getUpdateAction()));
     }
+
+    void test_volatileFlagSurvivesARestart()
+    {
+        writeComponents({ "component" }, { { "volatile", true } });
+        {
+            PackProfile profile(m_instance.get());
+            QVERIFY(profile.reload(Net::Mode::Offline));
+        }
+
+        PackProfile profile(m_instance.get());
+        QSignalSpy changed(&profile, &PackProfile::dataChanged);
+        QVERIFY(profile.reload(Net::Mode::Offline));
+
+        QVERIFY(profile.getComponent("component")->m_cachedVolatile);
+        // only the problems were reset, everything else was in the file
+        QCOMPARE(changed.count(), 1);
+    }
 };
 
 QTEST_GUILESS_MAIN(PackProfileTest)
