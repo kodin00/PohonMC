@@ -145,6 +145,8 @@ ecm_add_test(UpdaterAsset_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_
 
 ecm_add_test(IconList_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME IconList)
+# It creates a QGuiApplication, which needs no display this way. Append, to keep the variables ecm_add_test set.
+set_property(TEST IconList APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 ecm_add_test(LaunchCommand_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME LaunchCommand)
