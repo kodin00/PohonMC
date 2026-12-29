@@ -315,6 +315,53 @@ class TaskTest : public QObject {
         QCOMPARE(task->getState(), Task::State::Inactive);
     }
 
+    void test_abortGroupWithRunningTask_data() { addGroupTypes(); }
+
+    void test_abortGroupWithRunningTask()
+    {
+        QFETCH(GroupType, type);
+        auto group = makeGroup(type);
+        group->setMaxConcurrent(1);
+        auto first = makeShared<EndlessTask>();
+        auto second = makeShared<EndlessTask>();
+        group->addTask(first);
+        group->addTask(second);
+
+        group->start();
+        QTRY_VERIFY(first->isRunning());
+        abortAndVerify(*group);
+
+        QCOMPARE(first->getState(), Task::State::AbortedByUser);
+        QCOMPARE(second->getState(), Task::State::Inactive);
+    }
+
+    void test_abortGroupWithTaskThatCannotAbort()
+    {
+        ConcurrentTask group;
+        auto task = makeShared<BasicTask_MultiStep>();
+        group.addTask(task);
+        QSignalSpy aborted(&group, &Task::aborted);
+        QSignalSpy finished(&group, &Task::finished);
+
+        group.start();
+        QTRY_VERIFY(task->isRunning());
+        QVERIFY(!group.abort());
+
+        QCOMPARE(group.getState(), Task::State::Failed);
+        QCOMPARE(aborted.count(), 0);
+        QCOMPARE(finished.count(), 1);
+    }
+
+    void test_abortSingleTask()
+    {
+        EndlessTask task;
+        QVERIFY(task.abort());
+        QCOMPARE(task.getState(), Task::State::Inactive);
+
+        task.start();
+        abortAndVerify(task);
+    }
+
     void test_stackOverflowInConcurrentTask()
     {
         QEventLoop loop;
