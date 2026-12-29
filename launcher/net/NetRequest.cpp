@@ -82,6 +82,8 @@ void NetRequest::executeTask()
         return;
     }
 
+    m_failReason.clear();
+
     QNetworkRequest request(m_url);
     m_state = m_sink->init(request);
     switch (m_state) {
@@ -301,8 +303,9 @@ void NetRequest::handleAutoRetry(int64_t delay)
         /* 1 minute is too long to wait for retry, fail for now */
         m_state = State::Failed;
         auto retryAfter = QDateTime::currentDateTime().addSecs(delay);
-        emitFailed(tr("Request Rate Limited for %n second(s): Retry After %1", "seconds", delay)
-                       .arg(retryAfter.toLocalTime().toString(QLocale::system().dateTimeFormat(QLocale::ShortFormat))));
+        // reported by downloadFinished(), which always follows
+        m_failReason = tr("Request Rate Limited for %n second(s): Retry After %1", "seconds", delay)
+                           .arg(retryAfter.toLocalTime().toString(QLocale::system().dateTimeFormat(QLocale::ShortFormat)));
         return;
     } else {
         qCDebug(logCat) << getUid().toString() << "Retyring Request in" << delay << "seconds";
@@ -338,8 +341,10 @@ void NetRequest::downloadFinished()
     } else if (m_state == State::Failed) {
         qCDebug(logCat) << getUid().toString() << "Request failed in previous step:" << m_url.toString();
         m_sink->abort();
-        m_failReason = m_reply->errorString();
-        emit failed(m_reply->errorString());
+        if (m_failReason.isEmpty()) {
+            m_failReason = m_reply->errorString();
+        }
+        emit failed(m_failReason);
         emit finished();
         return;
     } else if (m_state == State::AbortedByUser) {

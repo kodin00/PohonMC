@@ -127,6 +127,24 @@ class NetRequestTest : public QObject {
         QCOMPARE(request->getState(), Task::State::Failed);
         QCOMPARE_LE(server.requests.size(), 100);
     }
+
+    void test_rateLimitGivesUp()
+    {
+        HttpTestServer server(
+            [](const HttpTestServer::Request&) { return HttpTestServer::response("429 Too Many Requests", { "Retry-After: 3600" }); });
+        auto [request, response] = Net::Download::makeByteArray(server.url("/limited"));
+        request->setNetwork(&m_network);
+        request->enableAutoRetry(true);
+        QSignalSpy failed(request.get(), &Task::failed);
+
+        run(*request);
+
+        QCOMPARE(server.requests.size(), 1);
+        QCOMPARE(request->getState(), Task::State::Failed);
+        QCOMPARE(failed.count(), 1);
+        QVERIFY2(request->failReason().contains("Rate Limited"), qPrintable(request->failReason()));
+        QCOMPARE(failed.first().first().toString(), request->failReason());
+    }
 };
 
 QTEST_GUILESS_MAIN(NetRequestTest)
