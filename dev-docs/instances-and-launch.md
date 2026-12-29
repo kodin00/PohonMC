@@ -47,6 +47,7 @@ sequenceDiagram
         Child-->>Staging: succeeded
         Staging->>List: commitStagedInstance()
         Note over Staging,List: repeated for some seconds when it fails
+        Staging->>Child: committed(), only after success
         Staging->>List: destroyStagingPath(), after success or the last failure
     else failed or aborted
         Child-->>Staging: failed or aborted
@@ -65,9 +66,11 @@ Because of this, a broken import leaves nothing in the user's list. The rules fo
 `InstanceCreationTask` (`launcher/InstanceCreationTask.h`) is the base class for modpacks. A subclass overrides `createInstance()`, which builds the instance. Two more functions are for packs which can be updated:
 
 - `updateInstance()` is called first and looks for an installed version of the same pack which can be updated instead.
-- `updateInstalledInstance()` is optional. It applies the changes of an update to the installed instance itself, such as the new version of the pack. It runs directly before the task reports success. Do not change the installed instance earlier, because the task can still fail or be aborted.
+- `updateInstalledInstance()` is optional. It applies the changes of an update to the installed instance itself, such as the new version of the pack. It runs when the new files are in the instance folder. Do not change the installed instance earlier, because the task and the commit can still fail.
 
-An update is built in the staging folder too. The task removes the files of the old version when the new one is complete, so an update which fails or is aborted before that leaves the instance as it was. Keep that order. The commit comes afterwards. If it fails every time, the old files are already gone and `updateInstalledInstance()` has already run.
+An update is built in the staging folder too. An update which fails or is aborted before the commit leaves the instance as it was. After the commit has succeeded, `InstanceStaging` calls `committed()`. `InstanceCreationTask` then removes the files which only the old version has, and calls `updateInstalledInstance()`. Keep that order. A task which wraps another one, as `InstanceImportTask` does, has to pass `committed()` on.
+
+A commit which fails every time keeps the files of the old version and the old version number. It is not undone completely: some new files may already be there, and may have replaced older ones. An old file is removed before the commit only if the new version has a folder with the same name.
 
 ## Components
 
