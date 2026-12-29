@@ -595,7 +595,9 @@ void TranslationsModel::updateLanguage(const QString& key)
 void TranslationsModel::downloadTranslation(const QString& key)
 {
     if (d->m_downloadJob) {
-        d->m_nextDownload = key;
+        if (key != d->m_downloadingTranslation) {
+            d->m_nextDownload = key;
+        }
         return;
     }
     auto lang = findLanguageAsOptional(key);
@@ -634,6 +636,13 @@ void TranslationsModel::dlFailed(const QString& reason)
 {
     qCritical() << "Translations Download Failed:" << reason;
     d->m_downloadJob.reset();
+
+    // Without a new download, a translation that is already on disk still works.
+    const auto language = findLanguageAsOptional(d->m_downloadingTranslation);
+    if (!language.has_value() || language->localFileType == FileType::None) {
+        const auto name = language.has_value() ? language->languageName() : d->m_downloadingTranslation;
+        emit downloadFailed(tr("The translation for %1 could not be downloaded:\n%2").arg(name, reason));
+    }
     downloadNext();
 }
 
@@ -648,8 +657,9 @@ void TranslationsModel::dlGood()
     downloadNext();
 }
 
-void TranslationsModel::indexFailed(const QString& reason) const
+void TranslationsModel::indexFailed(const QString& reason)
 {
     qCritical() << "Translations Index Download Failed:" << reason;
     d->m_indexJob.reset();
+    emit downloadFailed(tr("The list of languages could not be downloaded:\n%1").arg(reason));
 }

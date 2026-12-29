@@ -11,6 +11,7 @@
 #include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 #include "translations/TranslationsModel.h"
+#include "ui/dialogs/CustomMessageBox.h"
 
 LanguageSelectionWidget::LanguageSelectionWidget(QWidget* parent) : QWidget(parent)
 {
@@ -28,6 +29,7 @@ LanguageSelectionWidget::LanguageSelectionWidget(QWidget* parent) : QWidget(pare
     verticalLayout->addWidget(languageView);
     m_downloadLanguagesButton = new QPushButton(this);
     connect(m_downloadLanguagesButton, &QPushButton::clicked, APPLICATION->translations(), &TranslationsModel::downloadIndex);
+    connect(APPLICATION->translations(), &TranslationsModel::downloadFailed, this, &LanguageSelectionWidget::showDownloadError);
     verticalLayout->addWidget(m_downloadLanguagesButton, 0, Qt::AlignLeft);
     helpUsLabel = new QLabel(this);
     helpUsLabel->setObjectName(QStringLiteral("helpUsLabel"));
@@ -80,6 +82,13 @@ void LanguageSelectionWidget::languageRowChanged(const QModelIndex& current, con
     QString key = translations->data(current, Qt::UserRole).toString();
     translations->selectLanguage(key);
     translations->updateLanguage(key);
+}
+
+void LanguageSelectionWidget::showDownloadError(const QString& message)
+{
+    auto* messageBox = CustomMessageBox::selectable(this, tr("Download Languages"), message, QMessageBox::Warning);
+    messageBox->setAttribute(Qt::WA_DeleteOnClose);
+    messageBox->open();
 }
 
 void LanguageSelectionWidget::languageSettingChanged(const Setting&, const QVariant&)
