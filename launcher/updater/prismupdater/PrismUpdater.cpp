@@ -1085,6 +1085,7 @@ std::optional<QString> PrismUpdaterApp::backupAppDir()
     auto backup_dir =
         FS::PathCombine(app_dir.absolutePath(),
                         QStringLiteral("backup_") + QString(m_prismVersion).replace(s_replaceRegex, QString("_")) + "-" + m_prismGitCommit);
+    const bool is_new_backup = !QFileInfo::exists(backup_dir);
     FS::ensureFolderPathExists(backup_dir);
     auto backup_marker_path = FS::PathCombine(m_dataPath, ".prism_launcher_update_backup_path.txt");
     try {
@@ -1141,6 +1142,11 @@ std::optional<QString> PrismUpdaterApp::backupAppDir()
     QCoreApplication::processEvents();
 
     if (error) {
+        // An incomplete backup is of no use and may fill the disk. Files of an earlier one can be the only copy.
+        if (is_new_backup) {
+            logUpdate(tr("Removing %1").arg(backup_dir));
+            FS::deletePath(backup_dir);
+        }
         return std::nullopt;
     }
     for (const auto& path : backed_up) {
