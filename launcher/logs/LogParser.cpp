@@ -145,7 +145,12 @@ std::optional<LogParser::ParsedItem> LogParser::parseNext()
     }
 
     if (isCompleteLog4j) {
-        return parseLog4J();
+        auto item = parseLog4J();
+        if (m_error.has_value()) {
+            // the event is complete, it would fail again together with every following line
+            m_buffer.clear();
+        }
+        return item;
     } else {
         if (isPotentialLog4JStart(m_buffer)) {
             // more lines only help an unfinished event, any other error would hold back the rest of the log

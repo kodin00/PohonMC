@@ -115,6 +115,30 @@ class XmlLogParseTest : public QObject {
         QCOMPARE(plain, QStringList(bad));
     }
 
+    void incompleteEventDoesNotStopTheLog_data()
+    {
+        QTest::addColumn<QString>("bad");
+        QTest::newRow("no logger") << event("", "lost");
+        QTest::newRow("no message") << QString("<log4j:Event logger=\"a\" timestamp=\"1\"></log4j:Event>");
+    }
+
+    void incompleteEventDoesNotStopTheLog()
+    {
+        QFETCH(QString, bad);
+
+        LogParser parser;
+        QStringList messages;
+        QStringList plain;
+        parser.appendLine(bad);
+        collect(parser, messages, plain);
+        QVERIFY(parser.getError().has_value());
+
+        parser.appendLine(event("logger=\"a\"", "next"));
+        collect(parser, messages, plain);
+        QVERIFY(!parser.getError().has_value());
+        QCOMPARE(messages, QStringList("next"));
+    }
+
    private:
     LogParser m_parser;
 
