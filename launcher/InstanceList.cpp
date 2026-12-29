@@ -889,7 +889,15 @@ void InstanceList::instanceDirContentsChanged(const QString& path)
 
 void InstanceList::on_InstFolderChanged([[maybe_unused]] const Setting& setting, QVariant value)
 {
+    // NOTE: canonicalPath requires the path to exist, so create the folder first, like the constructor does.
+    if (!QDir::current().exists(value.toString())) {
+        QDir::current().mkpath(value.toString());
+    }
     QString newInstDir = QDir(value.toString()).canonicalPath();
+    if (newInstDir.isEmpty()) {
+        qCritical() << "Could not create the instance folder" << value.toString() << "- still using" << m_instDir;
+        return;
+    }
     if (newInstDir != m_instDir) {
         if (m_groupsLoaded) {
             saveGroupList();

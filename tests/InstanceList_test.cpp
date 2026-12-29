@@ -17,7 +17,6 @@
  */
 
 #include <QFileSystemWatcher>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -95,6 +94,32 @@ class InstanceListTest : public QObject {
         reloaded.loadList();
         QCOMPARE(reloaded.getInstanceGroup("one"), QString("New"));
         QCOMPARE(reloaded.getInstanceGroup("two"), QString("New"));
+    }
+
+    void test_changeToMissingFolderCreatesIt()
+    {
+        InstanceList list(m_settings.get(), path("old"));
+        list.loadList();
+        changeFolder(list, path("new/nested"));
+        QVERIFY(QFileInfo(path("new/nested")).isDir());
+
+        const auto staged = list.getStagedInstancePath();
+        QVERIFY2(QFileInfo(staged).canonicalFilePath().startsWith(path("new/nested") + '/'), qPrintable(staged));
+        FS::deletePath(staged);
+    }
+
+    void test_changeToImpossibleFolderKeepsTheOldOne()
+    {
+        createInstance(path("old"), "one");
+        FS::write(path("file"), "");
+        InstanceList list(m_settings.get(), path("old"));
+        list.loadList();
+        changeFolder(list, path("file/nested"));
+
+        QCOMPARE(list.count(), 1);
+        const auto staged = list.getStagedInstancePath();
+        QVERIFY2(QFileInfo(staged).canonicalFilePath().startsWith(path("old") + '/'), qPrintable(staged));
+        FS::deletePath(staged);
     }
 };
 
