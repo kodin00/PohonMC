@@ -130,7 +130,13 @@ make configure CMAKE_ARGS="-DLauncher_SHARE_CODES_BASE_URL=http://127.0.0.1:8080
 make run RUN_ARGS="--dir $HOME/pohonmc-dev"
 ```
 
-The address has no slash at the end. It stays in the CMake cache of `build/`. Set it back with another `make configure` before you make a build for others, or remove `build/`.
+The address has no slash at the end. It stays in the CMake cache of `build/`, also after another `make configure` without it. Before you make a build for others, remove it from the cache, which brings back the default:
+
+```sh
+make configure CMAKE_ARGS=-ULauncher_SHARE_CODES_BASE_URL
+```
+
+Removing `build/` has the same effect.
 
 Then make an instance with a few mods, share it, and open the code in the same launcher. To test two launchers, start the second one with another `--dir`.
 
