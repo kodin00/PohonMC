@@ -304,7 +304,7 @@ void copyFolderAttributes(QString src, QString dst, QString relative)
 /**
  * @brief Copies a directory and it's contents from src to dest
  * @param offset subdirectory form src to copy to dest
- * @return if there was an error during the filecopy
+ * @return whether every file was copied
  */
 bool copy::operator()(const QString& offset, bool dryRun)
 {
@@ -373,7 +373,8 @@ bool copy::operator()(const QString& offset, bool dryRun)
     if (!fs::is_directory(StringUtils::toStdString(src)))
         copy_file(src, "");
 
-    return err.value() == 0;
+    // err only holds the result of the last file
+    return m_failedPaths.isEmpty();
 }
 
 /// qDebug print support for the LinkPair struct

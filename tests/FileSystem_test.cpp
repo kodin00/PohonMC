@@ -304,6 +304,41 @@ class FileSystemTest : public QObject {
         }
     }
 
+    void test_copy_reportsAnyFailedFile_data()
+    {
+        QTest::addColumn<QString>("blocked");
+        // The order in which the files are copied is not defined, so let each of them fail once.
+        for (int i = 0; i < 5; i++) {
+            const auto name = QString("folder%1").arg(i);
+            QTest::newRow(qPrintable(name)) << name;
+        }
+    }
+
+    void test_copy_reportsAnyFailedFile()
+    {
+        QFETCH(QString, blocked);
+
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString source = tempDir.filePath("source");
+        const QString target = tempDir.filePath("target");
+        for (int i = 0; i < 5; i++) {
+            FS::write(FS::PathCombine(source, QString("folder%1").arg(i), "file.txt"), "contents");
+        }
+        // a file in the place of a folder makes exactly one copy fail
+        FS::write(FS::PathCombine(target, blocked), "in the way");
+
+        FS::copy copy(source, target);
+        QVERIFY(!copy());
+        QCOMPARE(copy.totalFailed(), 1);
+        QCOMPARE(copy.totalCopied(), 4);
+
+        QVERIFY(QFile::remove(FS::PathCombine(target, blocked)));
+        QVERIFY(copy.overwrite(true)());
+        QCOMPARE(copy.totalFailed(), 0);
+        QCOMPARE(copy.totalCopied(), 5);
+    }
+
     void test_getDesktop() { QCOMPARE(FS::getDesktopDir(), QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)); }
 
     void test_link()

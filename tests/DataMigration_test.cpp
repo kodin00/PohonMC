@@ -241,7 +241,7 @@ class DataMigrationTest : public QObject {
         QVERIFY(!QFileInfo::exists(FS::PathCombine(m_default, "cache")));
     }
 
-    // FS::copy only reports the last file's result; the task must still fail when an earlier file could not be copied.
+    // The task must fail when any file could not be copied, not only the last one.
     void test_task_failsWhenAnyFileFails()
     {
 #ifdef Q_OS_WIN

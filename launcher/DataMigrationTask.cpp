@@ -72,8 +72,7 @@ void DataMigrationTask::copyFinished()
     disconnect(&m_copyFutureWatcher, &QFutureWatcher<bool>::finished, this, &DataMigrationTask::copyFinished);
     disconnect(&m_copyFutureWatcher, &QFutureWatcher<bool>::canceled, this, &DataMigrationTask::copyAborted);
 
-    // FS::copy's return value only reflects the last file it copied, so also check the failure list.
-    if (!m_copyFuture.isValid() || !m_copyFuture.result() || m_copy.totalFailed() > 0) {
+    if (!m_copyFuture.isValid() || !m_copyFuture.result()) {
         emitFailed(tr("Some paths could not be copied!"));
         return;
     }
