@@ -157,7 +157,9 @@ Version::Ptr Index::getLoadedVersion(const QString& uid, const QString& version)
     auto task = loadVersion(uid, version);
     connect(task.get(), &Task::finished, &ev, &QEventLoop::quit);
     task->start();
-    ev.exec();
+    // a cached version can be loaded before start() returns, and then nothing would end the loop
+    if (!task->isFinished())
+        ev.exec();
     return get(uid, version);
 }
 }  // namespace Meta
