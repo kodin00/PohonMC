@@ -22,6 +22,7 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QUrl>
 #include <functional>
@@ -137,8 +138,9 @@ static int copy_data(struct archive* ar, struct archive* aw, bool notBlock = fal
             r = archive_write_data_block(aw, buff, size, offset);
         }
         if (r < ARCHIVE_OK) {
+            // The disk writer reports a failed write, for example on a full disk, only as a warning. The data is lost either way.
             qCritical() << "Failed writing data block:" << archive_error_string(aw);
-            return (r);
+            return ARCHIVE_FATAL;
         }
     }
 }
@@ -197,10 +199,12 @@ bool ArchiveReader::File::writeFile(archive* out, const QString& targetFileName,
     }
     if (archive_entry_size(m_entry) > 0) {
         auto r = copy_data(m_archive.get(), out, notBlock);
-        if (r < ARCHIVE_OK) {
-            qCritical() << "Failed reading data block:" << archive_error_string(out);
-        }
         if (r < ARCHIVE_WARN) {
+            if (!notBlock) {
+                // Close the incomplete file and do not leave it behind.
+                archive_write_finish_entry(out);
+                QFile::remove(targetFileName.isEmpty() ? filename() : targetFileName);
+            }
             return false;
         }
     }
