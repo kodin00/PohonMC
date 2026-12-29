@@ -312,7 +312,9 @@ bool World::install(const QString& to, const QString& name)
         QFileInfo finalPathInfo(finalPath);
         World newWorld(finalPathInfo);
         if (newWorld.isValid()) {
-            newWorld.rename(name);
+            if (!newWorld.rename(name)) {
+                qWarning() << "Failed to completely rename the new world" << finalPath << "to" << name;
+            }
         }
     }
     return true;
@@ -341,7 +343,9 @@ bool World::rename(const QString& newName)
     dataCompound.put("LevelName", nbt::value_initializer(newName.toUtf8().data()));
     data = serializeLevelDat(worldData.get());
 
-    putLevelDatDataToFS(m_containerFile, data);
+    if (!putLevelDatDataToFS(m_containerFile, data)) {
+        return false;
+    }
 
     m_actualName = newName;
 
@@ -349,9 +353,7 @@ bool World::rename(const QString& newName)
     parentDir.cdUp();
     QFile container(m_containerFile.absoluteFilePath());
     auto dirName = FS::DirNameFromString(m_actualName, parentDir.absolutePath());
-    container.rename(parentDir.absoluteFilePath(dirName));
-
-    return true;
+    return !dirName.isEmpty() && container.rename(parentDir.absoluteFilePath(dirName));
 }
 
 namespace {

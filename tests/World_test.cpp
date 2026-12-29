@@ -188,6 +188,46 @@ class WorldTest : public QObject {
         QVERIFY(!world.install(saves));
         QCOMPARE(entries(saves), QStringList{});
     }
+
+    void test_rename()
+    {
+        QTemporaryDir saves;
+        createWorld(saves.filePath("Old"), "Old");
+        World world{ QFileInfo(saves.filePath("Old")) };
+        QVERIFY(world.rename("New"));
+        QCOMPARE(entries(saves.path()), QStringList{ "New" });
+        QCOMPARE(World{ QFileInfo(saves.filePath("New")) }.name(), QString("New"));
+    }
+
+    void test_renameReportsUnwritableLevelDat()
+    {
+        QTemporaryDir saves;
+        createWorld(saves.filePath("Old"), "Old");
+        const auto levelDatPath = saves.filePath("Old/level.dat");
+        QVERIFY(QFile::setPermissions(levelDatPath, QFile::ReadOwner | QFile::ReadUser));
+        if (QFileInfo(levelDatPath).isWritable()) {
+            QSKIP("File permissions do not apply to this user");
+        }
+
+        World world{ QFileInfo(saves.filePath("Old")) };
+        const bool renamed = world.rename("New");
+        const auto folders = entries(saves.path());
+        QFile::setPermissions(levelDatPath, QFile::ReadOwner | QFile::WriteOwner);
+
+        QVERIFY(!renamed);
+        QCOMPARE(world.name(), QString("Old"));
+        QCOMPARE(folders, QStringList{ "Old" });
+    }
+
+    void test_renameReportsFailedFolderRename()
+    {
+        QTemporaryDir saves;
+        createWorld(saves.filePath("Old"), "Old");
+        World world{ QFileInfo(saves.filePath("Old")) };
+        // No supported file system allows a folder name this long.
+        QVERIFY(!world.rename(QString(300, 'x')));
+        QCOMPARE(entries(saves.path()), QStringList{ "Old" });
+    }
 };
 
 QTEST_GUILESS_MAIN(WorldTest)

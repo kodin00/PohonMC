@@ -471,7 +471,11 @@ void WorldListPage::on_actionRename_triggered()
     QString name = QInputDialog::getText(this, tr("World name"), tr("Enter a new world name."), QLineEdit::Normal, world.name(), &ok);
 
     if (ok && name.length() > 0) {
-        world.rename(name);
+        if (!world.rename(name)) {
+            qWarning() << "Failed to completely rename world" << world.folderName() << "to" << name;
+            // The new name can be stored even if the folder keeps its old one, and the folder watcher does not notice that.
+            m_worlds->update();
+        }
     }
 }
 
