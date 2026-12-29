@@ -120,11 +120,19 @@ docker build --tag share-codes server/share-codes
 server/share-codes/test/smoke-image.sh share-codes
 ```
 
+## Website
+
+`scripts/website.test.mjs` checks the website in `docs/`: the download page, and the links in the news feed which point to a section of the website or of `README.md`. Run it after a change to one of them. It has no dependencies.
+
+```sh
+node --test scripts/website.test.mjs
+```
+
 ## What CI runs, and when
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `unit-tests.yml` | Every pull request | Builds the test programs and runs them on Linux, `Debug`. |
+| `unit-tests.yml` | Every pull request | Builds the test programs and runs them on Linux, `Debug`. Checks the website with `scripts/website.test.mjs`. |
 | `clang-format.yml` | Pull requests which touch C++ or Objective-C++ | Formatting of the changed lines. |
 | `clang-tidy.yml` | Every pull request and the merge queue | `clang-tidy` on the changed lines, with precompiled headers off. |
 | `markdown.yml` | Pull requests which touch Markdown | `markdownlint` on all files. |

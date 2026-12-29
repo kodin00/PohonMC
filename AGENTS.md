@@ -72,7 +72,7 @@ Tests are QtTest executables in `tests/` (`*_test.cpp`, fixtures in `tests/testd
 | `docs/` | GitHub Pages site deployed by `.github/workflows/pages.yml`. `docs/feed/feed.xml` is the Atom feed the launcher's news bar reads (`Launcher_NEWS_RSS_URL`). |
 | `dev-docs/` | Developer documentation. Unlike `docs/`, it is not published to the website. |
 | `nix/`, `flake.nix` | Nix packaging. |
-| `.github/workflows/` | CI: `unit-tests.yml` (ctest on Linux; the only workflow that tests a pull request), `build.yml` (main build after pushes to `develop` and `release-*`; runs ctest on Linux, macOS, and Windows), `clang-format.yml` (changed lines only), `clang-tidy.yml`, `markdown.yml` (markdownlint on PRs), `share-codes.yml` (share code service: tests, image smoke test, and image publishing from `develop`), `container.yml`, `nix.yml`, `pages.yml`, `release.yml`. Third-party actions are pinned to commit SHAs with the tag in a trailing comment. |
+| `.github/workflows/` | CI: `unit-tests.yml` (ctest on Linux and the website check; the workflow that runs the launcher's tests on a pull request), `build.yml` (main build after pushes to `develop` and `release-*`; runs ctest on Linux, macOS, and Windows), `clang-format.yml` (changed lines only), `clang-tidy.yml`, `markdown.yml` (markdownlint on PRs), `share-codes.yml` (share code service: tests, image smoke test, and image publishing from `develop`), `container.yml`, `nix.yml`, `pages.yml`, `release.yml`. Third-party actions are pinned to commit SHAs with the tag in a trailing comment. |
 
 ## Fork-specific facts
 
