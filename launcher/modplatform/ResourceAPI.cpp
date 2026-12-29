@@ -95,6 +95,7 @@ Task::Ptr ResourceAPI::getProjectVersions(VersionSearchArgs&& args, Callback<QVe
             qWarning() << "Error while parsing JSON response for getting versions at" << parse_error.offset
                        << "reason:" << parse_error.errorString();
             qWarning() << *response;
+            callbacks.on_fail(parse_error.errorString(), -1);
             return;
         }
 
@@ -160,6 +161,7 @@ Task::Ptr ResourceAPI::getProjectInfo(ProjectInfoArgs&& args, Callback<ModPlatfo
             qWarning() << "Error while parsing JSON response for mod info at" << parse_error.offset
                        << "reason:" << parse_error.errorString();
             qWarning() << *response;
+            callbacks.on_fail(parse_error.errorString(), -1);
             return;
         }
         try {
@@ -215,6 +217,7 @@ Task::Ptr ResourceAPI::getDependencyVersion(DependencySearchArgs&& args, Callbac
             qWarning() << "Error while parsing JSON response for getting dependency version at" << parse_error.offset
                        << "reason:" << parse_error.errorString();
             qWarning() << *response;
+            callbacks.on_fail(parse_error.errorString(), -1);
             return;
         }
 
