@@ -141,29 +141,8 @@ bool FlameCreationTask::updateInstance()
 
         auto& old_files = old_pack.files;
 
-        auto& files = m_pack.files;
-
         // Remove repeated files, we don't need to download them!
-        auto files_iterator = files.begin();
-        while (files_iterator != files.end()) {
-            auto const& file = files_iterator;
-
-            auto old_file = old_files.find(file.key());
-            if (old_file != old_files.end()) {
-                // We found a match, but is it a different version?
-                if (old_file->fileId == file->fileId) {
-                    qDebug() << "Removed file at" << file->targetFolder << "with id" << file->fileId << "from list of downloads";
-
-                    old_files.remove(file.key());
-                    files_iterator = files.erase(files_iterator);
-
-                    if (files_iterator != files.begin())
-                        files_iterator--;
-                }
-            }
-
-            files_iterator++;
-        }
+        Flame::removeUnchangedFiles(old_files, m_pack.files);
 
         QDir old_minecraft_dir(inst->gameRoot());
 

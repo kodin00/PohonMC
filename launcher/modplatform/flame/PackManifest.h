@@ -85,4 +85,7 @@ struct Manifest {
 };
 
 void loadManifest(Flame::Manifest& m, const QString& filepath);
+
+/** Removes the files that are in both versions of a pack from both maps. */
+void removeUnchangedFiles(QMap<int, Flame::File>& oldFiles, QMap<int, Flame::File>& newFiles);
 }  // namespace Flame

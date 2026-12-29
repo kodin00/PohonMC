@@ -1,4 +1,7 @@
 #include "PackManifest.h"
+
+#include <QDebug>
+
 #include "Json.h"
 
 static void loadFileV1(Flame::File& f, QJsonObject& file)
@@ -68,4 +71,18 @@ void Flame::loadManifest(Flame::Manifest& m, const QString& filepath)
         throw JSONValidationError(QString("Unknown manifest version (%1)").arg(m.manifestVersion));
     }
     loadManifestV1(m, obj);
+}
+
+void Flame::removeUnchangedFiles(QMap<int, Flame::File>& oldFiles, QMap<int, Flame::File>& newFiles)
+{
+    for (auto file = newFiles.begin(); file != newFiles.end();) {
+        // Both maps are keyed by file ID, so an updated mod has another key
+        if (oldFiles.remove(file.key()) == 0) {
+            ++file;
+            continue;
+        }
+
+        qDebug() << "Removed file at" << file->targetFolder << "with id" << file->fileId << "from list of downloads";
+        file = newFiles.erase(file);
+    }
 }
