@@ -112,7 +112,7 @@ Other options and limits:
 - The number of parallel requests is the setting `NumberOfConcurrentDownloads`, unless you give the constructor of `NetJob` a number.
 - Qt follows most redirects, and `NetRequest` follows the rest, up to a limit. The API headers are chosen for the address which `NetRequest` asks for. Do not rely on them being removed when Qt follows a redirect to another host.
 
-After a failure, `getFailedActions()` returns the failed requests. `replyStatusCode()` is the HTTP status, or -1 when there was no answer. `errorString()` is the text from Qt. Do not show the raw text of a server to the user without a sentence of your own.
+After a failure, `getFailedActions()` returns the failed requests. `replyStatusCode()` is the HTTP status. It is 0 when no answer came, and -1 when no request was sent, so test for `<= 0` to detect that the server did not answer. `errorString()` is the text from Qt. Do not show the raw text of a server to the user without a sentence of your own.
 
 ## Add a header
 
