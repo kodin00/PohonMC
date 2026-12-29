@@ -797,6 +797,10 @@ void PackInstallTask::downloadMods()
         } else {
             auto relpath = getDirForModType(mod.type, mod.type_raw);
             if (relpath == Q_NULLPTR) {
+                // an unknown type has already failed the task
+                if (!isRunning()) {
+                    return;
+                }
                 continue;
             }
 
@@ -875,6 +879,10 @@ void PackInstallTask::downloadMods()
                 } else {
                     auto relpath = getDirForModType(mod.type, mod.type_raw);
                     if (relpath == Q_NULLPTR) {
+                        // an unknown type has already failed the task
+                        if (!isRunning()) {
+                            return;
+                        }
                         continue;
                     }
 
