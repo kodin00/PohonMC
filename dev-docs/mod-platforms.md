@@ -44,6 +44,7 @@ Rules for callers:
 - `searchProjects`, `getProjectInfo`, `getProjectVersions` and `getDependencyVersion` return a task which has not been started. You keep it and start it.
 - The result can be null when the provider has no address for the request. Check it.
 - Supply all three callbacks: `on_succeed`, `on_fail`, `on_abort`. They run while the task runs, so the object which they use must still exist. `ResourceModel` has a guard for this.
+- `getDependencyVersion` does not call `on_abort`. Connect to the signal `aborted` of the returned task instead.
 
 Answers of a server can always differ from what you expect. One broken entry in a list is skipped and logged. A broken answer as a whole must end in `on_fail`.
 
