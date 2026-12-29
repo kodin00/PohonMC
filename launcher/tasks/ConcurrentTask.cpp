@@ -72,6 +72,12 @@ bool ConcurrentTask::abort()
     m_queue.clear();
 
     if (m_doing.isEmpty()) {
+        if (isRunning()) {
+            // the next step is already queued, and it must see that the task has ended
+            emitAborted();
+            return true;
+        }
+
         // Don't call emitAborted() here, we want to bypass the 'is the task running' check
         emit aborted();
         emit finished();

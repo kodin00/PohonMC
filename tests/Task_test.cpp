@@ -1,3 +1,4 @@
+#include <QSignalSpy>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
@@ -8,6 +9,7 @@
 #include <tasks/Task.h>
 
 #include <array>
+#include <memory>
 
 /* Does nothing. Only used for testing. */
 class BasicTask : public Task {
@@ -31,6 +33,17 @@ class BasicTask_MultiStep : public Task {
    private:
     auto isMultiStep() const -> bool override { return true; }
 
+    void executeTask() override {}
+};
+
+/* Runs until it is aborted. Only used for testing. */
+class EndlessTask : public Task {
+    Q_OBJECT
+
+   public:
+    EndlessTask() { setAbortable(true); }
+
+   private:
     void executeTask() override {}
 };
 
@@ -86,6 +99,48 @@ class BigConcurrentTaskThread : public QThread {
 
 class TaskTest : public QObject {
     Q_OBJECT
+
+    enum class GroupType { Concurrent, Sequential, MultipleOptions };
+
+    static std::unique_ptr<ConcurrentTask> makeGroup(GroupType type)
+    {
+        switch (type) {
+            case GroupType::Sequential:
+                return std::make_unique<SequentialTask>();
+            case GroupType::MultipleOptions:
+                return std::make_unique<MultipleOptionsTask>();
+            case GroupType::Concurrent:
+                break;
+        }
+        return std::make_unique<ConcurrentTask>();
+    }
+
+    static void addGroupTypes()
+    {
+        QTest::addColumn<GroupType>("type");
+
+        QTest::newRow("ConcurrentTask") << GroupType::Concurrent;
+        QTest::newRow("SequentialTask") << GroupType::Sequential;
+        QTest::newRow("MultipleOptionsTask") << GroupType::MultipleOptions;
+    }
+
+    /// Aborts the running task and checks that this is the only thing it reports, also later on.
+    static void abortAndVerify(Task& task)
+    {
+        QSignalSpy aborted(&task, &Task::aborted);
+        QSignalSpy finished(&task, &Task::finished);
+        QSignalSpy succeeded(&task, &Task::succeeded);
+        QSignalSpy failed(&task, &Task::failed);
+
+        QVERIFY(task.abort());
+        QTest::qWait(100);
+
+        QCOMPARE(aborted.count(), 1);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(succeeded.count(), 0);
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(task.getState(), Task::State::AbortedByUser);
+    }
 
    private slots:
     void test_SetStatus_NoMultiStep()
@@ -243,6 +298,21 @@ class TaskTest : public QObject {
 
         t.start();
         QVERIFY2(QTest::qWaitFor([&t]() { return t.isFinished(); }, 1000), "Task didn't finish as it should.");
+    }
+
+    void test_abortGroupBeforeItsFirstTask_data() { addGroupTypes(); }
+
+    void test_abortGroupBeforeItsFirstTask()
+    {
+        QFETCH(GroupType, type);
+        auto group = makeGroup(type);
+        auto task = makeShared<EndlessTask>();
+        group->addTask(task);
+
+        group->start();
+        abortAndVerify(*group);
+
+        QCOMPARE(task->getState(), Task::State::Inactive);
     }
 
     void test_stackOverflowInConcurrentTask()
