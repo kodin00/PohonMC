@@ -184,6 +184,8 @@ class ExternalLinkFileProcess : public QThread {
     ExternalLinkFileProcess(QString server, bool useHardLinks, QObject* parent = nullptr)
         : QThread(parent), m_useHardLinks(useHardLinks), m_server(server)
     {}
+    // processExited() is emitted shortly before the thread ends, and its receiver may delete the parent of this object
+    ~ExternalLinkFileProcess() override { wait(); }
 
     void run() override
     {
