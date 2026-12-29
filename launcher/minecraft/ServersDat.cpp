@@ -66,6 +66,15 @@ std::unique_ptr<nbt::tag_compound> ServersDat::read(const QString& filename)
     }
 }
 
+std::unique_ptr<nbt::tag_compound> ServersDat::readForEditing(const QString& filename)
+{
+    auto serverList = read(filename);
+    if (serverList)
+        return serverList;
+    const QFileInfo file(filename);
+    return !file.exists() || file.size() == 0 ? std::make_unique<nbt::tag_compound>() : nullptr;
+}
+
 bool ServersDat::write(const QString& filename, nbt::tag_compound* serverList)
 {
     try {

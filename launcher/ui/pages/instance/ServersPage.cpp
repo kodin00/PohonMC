@@ -179,7 +179,7 @@ class ServersModel : public QAbstractListModel {
 
     int addEmptyRow(int position)
     {
-        if (m_locked) {
+        if (m_locked || !m_loaded) {
             return -1;
         }
         if (position < 0 || position >= rowCount()) {
@@ -367,8 +367,10 @@ class ServersModel : public QAbstractListModel {
         cancelSave();
         beginResetModel();
         QList<Server> servers;
-        auto serversDat = ServersDat::read(serversPath());
-        if (serversDat) {
+        auto serversDat = ServersDat::readForEditing(serversPath());
+        if (!serversDat) {
+            qWarning() << "Could not read the server list, so it cannot be edited:" << serversPath();
+        } else if (serversDat->has_key("servers")) {
             auto& serversList = serversDat->at("servers").as<nbt::tag_list>();
             for (auto iter = serversList.begin(); iter != serversList.end(); iter++) {
                 auto& serverTag = (*iter).as<nbt::tag_compound>();
@@ -377,7 +379,7 @@ class ServersModel : public QAbstractListModel {
             }
         }
         m_servers.swap(servers);
-        m_loaded = true;
+        m_loaded = serversDat != nullptr;
         endResetModel();
     }
 

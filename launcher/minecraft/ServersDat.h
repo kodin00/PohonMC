@@ -48,6 +48,9 @@ class tag_compound;
 namespace ServersDat {
 // Parses the file; nullptr when it is missing, unreadable or not a server list.
 std::unique_ptr<nbt::tag_compound> read(const QString& filename);
+// Like read(), for a caller that writes the list back. A missing or empty file is an empty list; nullptr means that the
+// file holds something this launcher could not read, so it must not be overwritten.
+std::unique_ptr<nbt::tag_compound> readForEditing(const QString& filename);
 bool write(const QString& filename, nbt::tag_compound* serverList);
 // Appends a server to the list in `filename`, creating the file when needed. Does nothing (and succeeds) when an entry
 // with the same address is already there.

@@ -498,6 +498,29 @@ class SharePackTest : public QObject {
         QCOMPARE(QString::fromStdString(servers[1].as<nbt::tag_compound>().at("ip").as<nbt::tag_string>().get()),
                  QString("other.example.id:25566"));
     }
+    void damagedServerListIsNotEditable()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = QDir(dir.path()).filePath("servers.dat");
+        const auto missing = ServersDat::readForEditing(path);
+        QVERIFY(missing);
+        QVERIFY(!missing->has_key("servers"));
+
+        QFile empty(path);
+        QVERIFY(empty.open(QIODevice::WriteOnly));
+        empty.close();
+        QVERIFY(ServersDat::readForEditing(path));
+        QVERIFY(empty.remove());
+
+        QVERIFY(ServersDat::addServer(path, "Example Server", "play.example.id"));
+        const auto valid = ServersDat::readForEditing(path);
+        QVERIFY(valid);
+        QVERIFY(valid->has_key("servers"));
+
+        QVERIFY(QFile::resize(path, QFileInfo(path).size() / 2));
+        QVERIFY(!ServersDat::readForEditing(path));
+    }
 };
 QTEST_GUILESS_MAIN(SharePackTest)
 #include "SharePack_test.moc"
