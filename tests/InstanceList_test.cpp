@@ -17,6 +17,7 @@
  */
 
 #include <QFileSystemWatcher>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -227,6 +228,58 @@ class InstanceListTest : public QObject {
         old.loadList();
         QCOMPARE(old.getInstanceGroup("one"), QString("G"));
         QVERIFY(old.isGroupCollapsed("G"));
+    }
+
+    void test_failedTrashKeepsTheGroup()
+    {
+        createInstance(path("instances"), "one");
+        InstanceList list(m_settings.get(), path("instances"));
+        list.loadList();
+        list.setInstanceGroup("one", "G");
+
+        // A folder that is gone cannot be moved to the trash.
+        QVERIFY(QDir().rename(path("instances/one"), path("elsewhere")));
+        QVERIFY(!list.trashInstance("one"));
+        QVERIFY(QDir().rename(path("elsewhere"), path("instances/one")));
+        QCOMPARE(list.getInstanceGroup("one"), QString("G"));
+
+        InstanceList reloaded(m_settings.get(), path("instances"));
+        reloaded.loadList();
+        QCOMPARE(reloaded.getInstanceGroup("one"), QString("G"));
+    }
+
+    void test_failedDeleteKeepsTheGroup()
+    {
+        createInstance(path("instances"), "one");
+        InstanceList list(m_settings.get(), path("instances"));
+        list.loadList();
+        list.setInstanceGroup("one", "G");
+
+        const auto root = path("instances/one");
+        const auto permissions = QFile::permissions(root);
+        QVERIFY(QFile::setPermissions(root, QFile::ReadOwner | QFile::ExeOwner));
+        const auto restore = qScopeGuard([&] { QFile::setPermissions(root, permissions); });
+        if (QFile(FS::PathCombine(root, "probe")).open(QIODevice::WriteOnly)) {
+            QSKIP("Folders cannot be protected here");
+        }
+        list.deleteInstance("one");
+        QVERIFY(QFile::exists(path("instances/one/instance.cfg")));
+        QCOMPARE(list.getInstanceGroup("one"), QString("G"));
+    }
+
+    void test_deleteRemovesTheGroup()
+    {
+        createInstance(path("instances"), "one");
+        createInstance(path("instances"), "two");
+        InstanceList list(m_settings.get(), path("instances"));
+        list.loadList();
+        list.setInstanceGroup("one", "G");
+        list.setInstanceGroup("two", "H");
+        list.deleteInstance("one");
+
+        QVERIFY(!QFile::exists(path("instances/one")));
+        QCOMPARE(list.getGroups(), QStringList{ "H" });
+        QVERIFY(!FS::read(path("instances/instgroups.json")).contains("\"G\""));
     }
 
     void test_undoTrashCanBeRetried()

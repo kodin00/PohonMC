@@ -339,15 +339,10 @@ bool InstanceList::trashInstance(const InstanceId& id)
         return false;
     }
 
-    QString cachedGroupId = m_instanceGroupIndex[id];
+    const QString cachedGroupId = m_instanceGroupIndex.value(id);
 
     qDebug() << "Will trash instance" << id;
     QString trashedLoc;
-
-    if (m_instanceGroupIndex.remove(id)) {
-        decreaseGroupCount(cachedGroupId);
-        saveGroupList();
-    }
 
     if (!FS::trash(inst->instanceRoot(), &trashedLoc)) {
         qWarning() << "Trash of instance" << id << "has not been completely successful...";
@@ -356,6 +351,11 @@ bool InstanceList::trashInstance(const InstanceId& id)
 
     qDebug() << "Instance" << id << "has been trashed by the launcher.";
     m_trashHistory.push({ id, inst->instanceRoot(), trashedLoc, cachedGroupId });
+
+    if (m_instanceGroupIndex.remove(id)) {
+        decreaseGroupCount(cachedGroupId);
+        saveGroupList();
+    }
 
     // Also trash all of its shortcuts; we remove the shortcuts if trash fails since it is invalid anyway
     for (const auto& [name, filePath, target] : inst->shortcuts()) {
@@ -439,13 +439,6 @@ void InstanceList::deleteInstance(const InstanceId& id)
         return;
     }
 
-    QString cachedGroupId = m_instanceGroupIndex[id];
-
-    if (m_instanceGroupIndex.remove(id)) {
-        decreaseGroupCount(cachedGroupId);
-        saveGroupList();
-    }
-
     qDebug() << "Will delete instance" << id;
     if (!FS::deletePath(inst->instanceRoot())) {
         qWarning() << "Deletion of instance" << id << "has not been completely successful...";
@@ -453,6 +446,12 @@ void InstanceList::deleteInstance(const InstanceId& id)
     }
 
     qDebug() << "Instance" << id << "has been deleted by the launcher.";
+
+    const QString groupId = m_instanceGroupIndex.value(id);
+    if (m_instanceGroupIndex.remove(id)) {
+        decreaseGroupCount(groupId);
+        saveGroupList();
+    }
 
     for (const auto& [name, filePath, target] : inst->shortcuts()) {
         if (!FS::deletePath(filePath)) {
