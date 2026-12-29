@@ -77,7 +77,7 @@ What happens next depends on the entry:
 
 `resolveEntry` forgets an entry when the file is missing, when it was changed on the disk, or when its time is over. It then returns a new stale entry which knows nothing about the old file. So an expired file is downloaded again completely, even if it has not changed on the server.
 
-The time comes from the headers `Cache-Control: max-age` or `Expires`, else it is one week. The option `MakeEternal` keeps the file for ever. Use it only for addresses whose content cannot change.
+The time comes from `max-age` in the header `Cache-Control`, else from the date in `Expires`. Without both headers it is one week. A `Cache-Control` without `max-age`, or a date which cannot be read, means that the entry has expired at once. The option `MakeEternal` keeps the file for ever. Use it only for addresses whose content cannot change.
 
 Call `entry->setStale(true)` when you need to know the current state of the server, for example for a list which the user refreshes.
 
