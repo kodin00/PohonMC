@@ -86,6 +86,9 @@ if(UNIX AND NOT CYGWIN AND NOT APPLE)
         TEST_NAME LibraryUtils)
 endif()
 
+ecm_add_test(PackProfile_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME PackProfile)
+
 ecm_add_test(HttpMetaCache_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME HttpMetaCache)
 

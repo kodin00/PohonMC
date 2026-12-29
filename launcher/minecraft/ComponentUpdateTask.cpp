@@ -590,7 +590,8 @@ void ComponentUpdateTask::performUpdateActions()
     do {
         addedActions = false;
         toRemove.clear();
-        auto& components = d->m_profile->d->components;
+        // a copy, because components are removed from the profile in the loop
+        const auto components = d->m_profile->d->components;
         auto& componentIndex = d->m_profile->d->componentIndex;
         for (auto component : components) {
             if (!component) {
