@@ -196,6 +196,39 @@ class InstanceListTest : public QObject {
         QVERIFY2(staged.isNull(), qPrintable(staged));
     }
 
+    void test_changeFolderForgetsOldGroups_data()
+    {
+        QTest::addColumn<QByteArray>("contents");
+        QTest::newRow("no group file") << QByteArray();
+        QTest::newRow("damaged group file") << QByteArray("{");
+    }
+
+    void test_changeFolderForgetsOldGroups()
+    {
+        QFETCH(QByteArray, contents);
+        createInstance(path("old"), "one");
+        createInstance(path("new"), "one");
+        createInstance(path("new"), "two");
+        if (!contents.isEmpty()) {
+            FS::write(path("new/instgroups.json"), contents);
+        }
+        InstanceList list(m_settings.get(), path("old"));
+        list.loadList();
+        list.setInstanceGroup("one", "G");
+        list.on_GroupStateChanged("G", true);
+        changeFolder(list, path("new"));
+
+        QCOMPARE(list.count(), 2);
+        QCOMPARE(list.getInstanceGroup("one"), QString());
+        QCOMPARE(list.getGroups(), QStringList());
+        QVERIFY(!list.isGroupCollapsed("G"));
+
+        InstanceList old(m_settings.get(), path("old"));
+        old.loadList();
+        QCOMPARE(old.getInstanceGroup("one"), QString("G"));
+        QVERIFY(old.isGroupCollapsed("G"));
+    }
+
     void test_undoTrashCanBeRetried()
     {
         createInstance(path("instances"), "one");

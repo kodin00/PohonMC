@@ -919,6 +919,10 @@ void InstanceList::on_InstFolderChanged([[maybe_unused]] const Setting& setting,
         if (m_groupsLoaded) {
             saveGroupList();
         }
+        // The new folder may not have a readable group file that replaces these.
+        m_instanceGroupIndex.clear();
+        m_groupNameCache.clear();
+        m_collapsedGroups.clear();
         m_watcher->removePath(m_instDir);
         m_instDir = newInstDir;
         m_watcher->addPath(m_instDir);
