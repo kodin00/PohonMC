@@ -315,6 +315,30 @@ class TaskTest : public QObject {
         QCOMPARE(task->getState(), Task::State::Inactive);
     }
 
+    void test_abortGroupBeforeTheStartOfItsTask_data() { addGroupTypes(); }
+
+    void test_abortGroupBeforeTheStartOfItsTask()
+    {
+        QFETCH(GroupType, type);
+        auto group = makeGroup(type);
+        auto task = makeShared<EndlessTask>();
+        group->addTask(task);
+        QSignalSpy aborted(group.get(), &Task::aborted);
+        QSignalSpy finished(group.get(), &Task::finished);
+        // the group reports its status right before it queues the start of the task
+        connect(
+            group.get(), &Task::status, group.get(), [&group] { group->abort(); },
+            Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+
+        group->start();
+        QTRY_COMPARE(finished.count(), 1);
+        QTest::qWait(100);
+
+        QCOMPARE(aborted.count(), 1);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(task->getState(), Task::State::Inactive);
+    }
+
     void test_abortGroupWithRunningTask_data() { addGroupTypes(); }
 
     void test_abortGroupWithRunningTask()

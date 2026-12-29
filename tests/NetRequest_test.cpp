@@ -544,6 +544,42 @@ class NetRequestTest : public QObject {
         QCOMPARE(server.requests.size(), 0);
     }
 
+    void test_abortJobBeforeTheStartOfItsRequest_data()
+    {
+        QTest::addColumn<bool>("nested");
+
+        QTest::newRow("job") << false;
+        QTest::newRow("job in a group") << true;
+    }
+
+    void test_abortJobBeforeTheStartOfItsRequest()
+    {
+        QFETCH(bool, nested);
+
+        QTemporaryDir dir;
+        HttpTestServer server([](const HttpTestServer::Request&) { return HttpTestServer::response("200 OK", {}, "content"); });
+        auto job = makeShared<NetJob>("test", &m_network);
+        job->addNetAction(Net::Download::makeFile(server.url("/file"), dir.filePath("file")));
+        ConcurrentTask group;
+        group.addTask(job);
+        Task& task = nested ? static_cast<Task&>(group) : *job;
+        QSignalSpy aborted(&task, &Task::aborted);
+        QSignalSpy finished(&task, &Task::finished);
+        // the job reports its progress right before it queues the start of the request
+        connect(
+            job.get(), &Task::progress, &task, [&task] { task.abort(); },
+            Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+
+        task.start();
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, s_timeout);
+        QTest::qWait(1000);
+
+        QCOMPARE(aborted.count(), 1);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(server.requests.size(), 0);
+        QVERIFY(!QFile::exists(dir.filePath("file")));
+    }
+
     void test_abortJobWhileDownloading()
     {
         HttpTestServer server([](const HttpTestServer::Request&) { return QByteArray(); });

@@ -174,7 +174,21 @@ void ConcurrentTask::startSubTask(Task::Ptr next)
 
     updateState();
 
-    QMetaObject::invokeMethod(next.get(), &Task::start, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        this,
+        [this, next] {
+            if (!m_doing.contains(next.get())) {
+                return;
+            }
+            if (!isRunning()) {
+                // aborted in the meantime, and start() would run the task anyway
+                m_doing.remove(next.get());
+                disconnect(next.get(), nullptr, this, nullptr);
+                return;
+            }
+            next->start();
+        },
+        Qt::QueuedConnection);
 }
 
 void ConcurrentTask::subTaskFinished(Task::Ptr task, TaskStepState state)
