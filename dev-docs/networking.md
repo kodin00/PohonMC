@@ -81,7 +81,7 @@ The time comes from `max-age` in the header `Cache-Control`, else from the date 
 
 Call `entry->setStale(true)` when you need to know the current state of the server, for example for a list which the user refreshes.
 
-The index is the file `metacache` in the data directory. It is written with a delay of up to 30 seconds and when the launcher ends. "Clear Metadata Cache" in the help menu empties the whole cache through `evictAll()`.
+The index is the file `metacache` in the data directory. It is written 30 seconds after the last change and when the launcher ends. "Clear Metadata Cache" in the help menu empties the whole cache through `evictAll()`.
 
 ## Check what you download
 
@@ -101,7 +101,7 @@ There are three layers. Know which one you use.
 
 | Layer | When | What it does |
 | --- | --- | --- |
-| Request option `AutoRetry` | HTTP 429 | Waits for the time in `Retry-After`, or 10, 20, 40 seconds and so on, then tries again. Gives up when the wait is over 60 seconds or after 4 tries. |
+| Request option `AutoRetry` | HTTP 429 | Waits for the time in `Retry-After`, or 10, 20 and 40 seconds, then tries again. Gives up when the wait is over 60 seconds or after 4 repeated tries. |
 | `NetJob`, automatic | any failure except HTTP 404 | Tries the failed requests again, three attempts in all. |
 | `NetJob`, with the user | the job still has failures, and the computer seems to be online | Opens `NetworkJobFailedDialog`, where the user can try again. Controlled by the setting `NumberOfManualRetries` and by `setAskRetry()`. |
 
