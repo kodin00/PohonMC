@@ -483,7 +483,7 @@ void PrismUpdaterApp::run()
             }
         }
 
-        performUpdate(update_release);
+        return performUpdate(update_release);
     }
 
     exit(0);
