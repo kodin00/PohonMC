@@ -36,5 +36,7 @@ try {
     console.error(`Backup failed: ${error.message}`);
     process.exitCode = 1;
 } finally {
-    rmSync(temporary, { force: true });
+    // A copy which ran out of room also leaves its rollback journal.
+    for (const suffix of ['', '-journal'])
+        rmSync(temporary + suffix, { force: true });
 }

@@ -103,3 +103,21 @@ docker start "$name" > /dev/null
 wait_healthy
 read_code
 echo "Read it again after a restore"
+
+# A backup which runs out of room fails and leaves no file in the data directory. 10 MiB of manifests fit once in 16.
+docker run --rm --read-only --tmpfs /tmp --tmpfs /data:size=16m,mode=1777 --cap-drop ALL \
+  --security-opt no-new-privileges --user 1000:1000 "$image" sh -c '
+  node --input-type=module -e "
+    import { ShareStore } from \"./store.mjs\";
+    const store = new ShareStore(\"/data/share-codes.db\");
+    for (let index = 0; index < 40; ++index) store.create(String(index), Buffer.alloc(256 * 1024));
+    store.close();
+  " || exit 1
+  if node backup.mjs > /dev/null; then
+    echo "The backup fitted" >&2
+    exit 1
+  fi
+  left=$(ls /data | grep "^backup-")
+  [ -z "$left" ] || { echo "Left behind: $left" >&2; exit 1; }
+'
+echo "A backup without room left nothing behind"
