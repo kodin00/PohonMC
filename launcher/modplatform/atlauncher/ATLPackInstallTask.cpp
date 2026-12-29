@@ -903,8 +903,8 @@ void PackInstallTask::downloadMods()
         setProgress(current, total);
     });
     connect(jobPtr.get(), &NetJob::stepProgress, this, &PackInstallTask::propagateStepProgress);
-    connect(jobPtr.get(), &NetJob::aborted, &PackInstallTask::emitAborted);
-    connect(jobPtr.get(), &NetJob::failed, &PackInstallTask::emitFailed);
+    connect(jobPtr.get(), &NetJob::aborted, this, &PackInstallTask::emitAborted);
+    connect(jobPtr.get(), &NetJob::failed, this, &PackInstallTask::emitFailed);
 
     jobPtr->start();
 }
