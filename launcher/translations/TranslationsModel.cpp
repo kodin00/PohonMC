@@ -327,10 +327,11 @@ void TranslationsModel::reloadLocalFiles()
     if (languages.isEmpty()) {
         return;
     }
-    beginInsertRows(QModelIndex(), 0, d->m_languages.size() + languages.size() - 1);
+    beginInsertRows(QModelIndex(), d->m_languages.size(), d->m_languages.size() + languages.size() - 1);
     for (auto& language : languages) {
         d->m_languages.append(language);
     }
+    endInsertRows();
 
     const auto comp = [systemLocale = getSystemLocaleName(), systemLanguage = getSystemLanguage()](const Language& a, const Language& b) {
         if (a.key != b.key) {
@@ -343,8 +344,22 @@ void TranslationsModel::reloadLocalFiles()
         }
         return a.languageName().toLower() < b.languageName().toLower();
     };
+
+    emit layoutAboutToBeChanged();
+    const auto oldIndexes = persistentIndexList();
+    QStringList oldKeys;
+    for (const auto& oldIndex : oldIndexes) {
+        oldKeys.append(d->m_languages.at(oldIndex.row()).key);
+    }
     std::ranges::sort(d->m_languages, comp);
-    endInsertRows();
+    // Views have to keep pointing at the same language, not at the same row.
+    QModelIndexList newIndexes;
+    for (qsizetype i = 0; i < oldIndexes.size(); ++i) {
+        const auto row = std::distance(d->m_languages.begin(), findLanguage(oldKeys.at(i)));
+        newIndexes.append(index(static_cast<int>(row), oldIndexes.at(i).column()));
+    }
+    changePersistentIndexList(oldIndexes, newIndexes);
+    emit layoutChanged();
 }
 
 namespace {
