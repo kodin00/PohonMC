@@ -149,6 +149,29 @@ class InstanceListTest : public QObject {
         QVERIFY(list.getInstanceById("three"));
     }
 
+    void test_changeFolderWaitsForRunningInstances()
+    {
+        createInstance(path("old"), "one");
+        createInstance(path("old"), "two");
+        createInstance(path("new"), "three");
+        InstanceList list(m_settings.get(), path("old"));
+        list.loadList();
+        auto* running = list.getInstanceById("two");
+        QVERIFY(running);
+        running->setRunning(true);
+        changeFolder(list, path("new"));
+
+        QCOMPARE(list.count(), 2);
+        QCOMPARE(list.getInstanceById("two"), running);
+        QCOMPARE(running->currentStatus(), BaseInstance::Status::Present);
+        QCOMPARE(list.findChild<QFileSystemWatcher*>()->directories(), QStringList{ path("old") });
+
+        running->setRunning(false);
+        changeFolder(list, path("new"));
+        QCOMPARE(list.count(), 1);
+        QVERIFY(list.getInstanceById("three"));
+    }
+
     void test_changeFolderWatchesTheNewOne()
     {
         InstanceList list(m_settings.get(), path("old"));

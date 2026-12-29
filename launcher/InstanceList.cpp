@@ -47,6 +47,7 @@
 #include <QStack>
 #include <QTimer>
 #include <QUuid>
+#include <algorithm>
 
 #include "BaseInstance.h"
 #include "ExponentialSeries.h"
@@ -904,6 +905,12 @@ void InstanceList::on_InstFolderChanged([[maybe_unused]] const Setting& setting,
         return;
     }
     if (newInstDir != m_instDir) {
+        // A launch does not survive the destruction of its instance.
+        if (std::ranges::any_of(m_instances, [](const auto& instance) { return instance->isRunning(); })) {
+            qWarning() << "An instance is running, so the instance folder" << newInstDir << "is used from the next start - still using"
+                       << m_instDir;
+            return;
+        }
         if (m_groupsLoaded) {
             saveGroupList();
         }
