@@ -175,4 +175,4 @@ Everything which is not listed is left behind. Caches are left out on purpose. T
 - Write a file which must survive a crash with `QSaveFile`, or with `FS::write` from `launcher/FileSystem.h`. A plain `QFile` leaves an empty file when the disk is full.
 - Check the result of writing and tell the user. "Nothing happened" is not a message.
 - Do not write a file which you could not read before. An unreadable list is not an empty list, and saving the empty one destroys the user's data.
-- Names from the internet become paths. Use `FS::RemoveInvalidPathChars` or `FS::RemoveInvalidFilenameChars`, and refuse a path which leaves the target folder.
+- Names from the internet become paths. Use `FS::RemoveInvalidPathChars` or `FS::RemoveInvalidFilenameChars`, and refuse a path which leaves the target folder. `RemoveInvalidPathChars` keeps the separators `/` and `\`, and printable characters which take two UTF-16 units, such as most emoji. `RemoveInvalidFilenameChars` replaces them, because instance folders get their names from it and Java on Windows often cannot use such a path.
