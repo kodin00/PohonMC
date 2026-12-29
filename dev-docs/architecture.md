@@ -131,7 +131,7 @@ The options are defined at the top of the constructor of `Application`.
 | --- | --- |
 | `--dir` | Use this data directory. |
 | `--launch <id>` | Launch the instance. The id is the name of its folder. |
-| `--server`, `--world`, `--profile`, `--offline` | Details for `--launch`. Without it they are an error. |
+| `--server`, `--world`, `--profile`, `--offline` | Details for `--launch`. Without it they are an error. When there is no account with the name in `--profile`, the launcher shows a warning and the main window, and does not launch. |
 | `--show-window` | With `--launch`: show the main window too. |
 | `--show <id>` | Open the editor of the instance. |
 | `--import <address or file>` | Import a pack or resource. The option can be left out. |
