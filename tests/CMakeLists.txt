@@ -81,6 +81,11 @@ target_include_directories(NetRequest PRIVATE "${CMAKE_SOURCE_DIR}/launcher")
 ecm_add_test(JavaChecker_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME JavaChecker)
 
+if(UNIX AND NOT CYGWIN AND NOT APPLE)
+    ecm_add_test(LibraryUtils_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+        TEST_NAME LibraryUtils)
+endif()
+
 ecm_add_test(HttpMetaCache_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME HttpMetaCache)
 
