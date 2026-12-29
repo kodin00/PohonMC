@@ -26,6 +26,7 @@
 #include <QTest>
 
 #include <net/Download.h>
+#include <net/NetJob.h>
 #include <net/PasteUpload.h>
 #include <net/Upload.h>
 
@@ -309,6 +310,48 @@ class NetRequestTest : public QObject {
         QVERIFY2(upload.failReason().contains("log is too large"), qPrintable(upload.failReason()));
         QCOMPARE(failed.count(), 1);
         QCOMPARE(failed.first().first().toString(), upload.failReason());
+    }
+
+    void test_abortJobBeforeItsFirstRequest()
+    {
+        HttpTestServer server([](const HttpTestServer::Request&) { return HttpTestServer::response("200 OK", {}, "content"); });
+        NetJob job("test", &m_network);
+        auto [request, response] = Net::Download::makeByteArray(server.url("/file"));
+        job.addNetAction(request);
+        QSignalSpy aborted(&job, &Task::aborted);
+        QSignalSpy finished(&job, &Task::finished);
+
+        job.start();
+        QVERIFY(job.abort());
+        QTest::qWait(1000);
+
+        QCOMPARE(aborted.count(), 1);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(job.getState(), Task::State::AbortedByUser);
+        QCOMPARE(server.requests.size(), 0);
+    }
+
+    void test_abortJobWhileDownloading()
+    {
+        HttpTestServer server([](const HttpTestServer::Request&) { return QByteArray(); });
+        NetJob job("test", &m_network);
+        auto [first, firstResponse] = Net::Download::makeByteArray(server.url("/first"));
+        auto [second, secondResponse] = Net::Download::makeByteArray(server.url("/second"));
+        job.addNetAction(first);
+        job.addNetAction(second);
+        job.setMaxConcurrent(1);
+        QSignalSpy aborted(&job, &Task::aborted);
+        QSignalSpy finished(&job, &Task::finished);
+
+        job.start();
+        QTRY_COMPARE_WITH_TIMEOUT(server.requests.size(), 1, s_timeout);
+        QVERIFY(job.abort());
+        QTest::qWait(1000);
+
+        QCOMPARE(aborted.count(), 1);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(job.getState(), Task::State::AbortedByUser);
+        QCOMPARE(server.requests.size(), 1);
     }
 };
 

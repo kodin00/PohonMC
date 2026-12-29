@@ -110,7 +110,9 @@ auto NetJob::abort() -> bool
     m_queue.clear();
 
     if (m_doing.isEmpty()) {
-        // no downloads to abort, NetJob is not running
+        // no downloads to abort, but the job can be between two steps or wait for the retry dialog
+        if (isRunning())
+            emitAborted();
         return true;
     }
 
@@ -184,7 +186,11 @@ void NetJob::emitFailed(QString reason)
 
         dialog->open();
 
+        // there is nothing left to retry once the job is cancelled
+        connect(this, &Task::aborted, dialog, &QDialog::reject);
         connect(dialog, &QDialog::finished, this, [this, reason = std::move(reason)](int result) {
+            if (!isRunning())
+                return;
             if (result == QDialog::Accepted) {
                 m_try = 0;
                 executeNextSubTask();
