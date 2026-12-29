@@ -23,6 +23,13 @@
 
 namespace MMCZip {
 
+// "pack2/file" is not in the folder "pack", although it starts with its name
+static bool isInFolder(const QString& path, const QString& folder)
+{
+    return path.startsWith(folder) &&
+           (folder.isEmpty() || folder.endsWith('/') || path.size() == folder.size() || path.at(folder.size()) == '/');
+}
+
 void ExtractZipTask::executeTask()
 {
     m_zipFuture = QtConcurrent::run(QThreadPool::globalInstance(), [this]() { return extractZip(); });
@@ -58,7 +65,7 @@ auto ExtractZipTask::extractZip() -> ZipResult
                 return false;
             setProgress(m_progress + 1, m_progressTotal);
             QString file_name = f->filename();
-            if (!file_name.startsWith(m_subdirectory)) {
+            if (!isInFolder(QDir::fromNativeSeparators(file_name), m_subdirectory)) {
                 f->skip();
                 return true;
             }

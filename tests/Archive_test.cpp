@@ -27,6 +27,7 @@
 #include <archive/ArchiveReader.h>
 #include <archive/ArchiveWriter.h>
 #include <archive/ExportToZipTask.h>
+#include <archive/ExtractZipTask.h>
 
 #ifdef Q_OS_UNIX
 #include <signal.h>
@@ -275,6 +276,36 @@ class ArchiveTest : public QObject {
             QVERIFY2(!target.startsWith(output), qPrintable(target));
         }
 #endif
+    }
+
+    void test_extractTask_takesOnlyTheRootFolder_data()
+    {
+        QTest::addColumn<QString>("root");
+        QTest::addColumn<QStringList>("expected");
+
+        QTest::newRow("folder") << "pack" << QStringList{ "instance.cfg", "mods/a.jar" };
+        QTest::newRow("folder with slash") << "pack/" << QStringList{ "instance.cfg", "mods/a.jar" };
+        QTest::newRow("nested folder") << "pack/mods" << QStringList{ "a.jar" };
+        QTest::newRow("everything") << "" << QStringList{ "pack/instance.cfg", "pack/mods/a.jar", "pack2/b.txt", "packed.txt" };
+    }
+
+    void test_extractTask_takesOnlyTheRootFolder()
+    {
+        QFETCH(QString, root);
+        QFETCH(QStringList, expected);
+
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString zip = tempDir.filePath("pack.zip");
+        const QString target = tempDir.filePath("out");
+        QVERIFY(QDir().mkpath(target));
+        QVERIFY(writeZip(
+            zip,
+            { { "pack/", {} }, { "pack/instance.cfg", "a" }, { "pack/mods/a.jar", "b" }, { "pack2/b.txt", "c" }, { "packed.txt", "d" } }));
+
+        MMCZip::ExtractZipTask task(zip, QDir(target), root);
+        QVERIFY2(runTask(task), qPrintable(task.failReason()));
+        QCOMPARE(filesIn(target), expected);
     }
 };
 
