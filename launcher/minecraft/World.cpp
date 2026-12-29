@@ -505,14 +505,8 @@ bool World::destroy()
     if (FS::trash(m_containerFile.filePath()))
         return true;
 
-    if (m_containerFile.isDir()) {
-        QDir d(m_containerFile.filePath());
-        return d.removeRecursively();
-    } else if (m_containerFile.isFile()) {
-        QFile file(m_containerFile.absoluteFilePath());
-        return file.remove();
-    }
-    return true;
+    // NOTE: QDir::removeRecursively would empty the target of a symlinked world. This removes only the link.
+    return FS::deletePath(m_containerFile.absoluteFilePath());
 }
 
 bool World::operator==(const World& other) const

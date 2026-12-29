@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PohonMC Launcher - Minecraft Launcher
+ *  Copyright (C) 2026 PohonMC contributors
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <QSemaphore>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QThreadPool>
+
+#include <FileSystem.h>
+#include <GZip.h>
+#include <archive/ArchiveWriter.h>
+#include <minecraft/World.h>
+#include <minecraft/WorldList.h>
+
+class WorldTest : public QObject {
+    Q_OBJECT
+
+    // The smallest level.dat the launcher accepts: { Data: { LevelName: <name> } }
+    static QByteArray levelDat(const QByteArray& name)
+    {
+        QByteArray nbt;
+        nbt.append('\x0a').append(2, '\0');
+        nbt.append('\x0a').append('\0').append('\x04').append("Data");
+        nbt.append('\x08').append('\0').append('\x09').append("LevelName");
+        nbt.append(static_cast<char>(name.size() >> 8)).append(static_cast<char>(name.size() & 0xff)).append(name);
+        nbt.append(2, '\0');
+        QByteArray compressed;
+        GZip::zip(nbt, compressed);
+        return compressed;
+    }
+
+    static void createWorld(const QString& path, const QByteArray& name) { FS::write(FS::PathCombine(path, "level.dat"), levelDat(name)); }
+
+    static QStringList entries(const QString& path) { return QDir(path).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); }
+
+    QTemporaryDir m_dataHome;
+
+   private slots:
+    void initTestCase()
+    {
+        // A regular file in place of the data folder leaves no usable trash on Linux, so worlds are deleted for real.
+        FS::write(m_dataHome.filePath("file"), "");
+        qputenv("XDG_DATA_HOME", m_dataHome.filePath("file").toLocal8Bit());
+    }
+
+    void test_destroyKeepsLinkTarget()
+    {
+#ifdef Q_OS_WIN32
+        QSKIP("Creating symbolic links needs extra privileges on Windows");
+#else
+        QTemporaryDir tmp;
+        const auto target = tmp.filePath("real");
+        const auto link = tmp.filePath("saves/link");
+        createWorld(target, "Shared");
+        FS::write(FS::PathCombine(target, "region/r.0.0.mca"), "region");
+        QVERIFY(QDir().mkpath(tmp.filePath("saves")));
+        QVERIFY(QFile::link(target, link));
+
+        World world{ QFileInfo(link) };
+        QVERIFY(world.isValid());
+        const bool destroyed = world.destroy();
+
+        QVERIFY(QFile::exists(FS::PathCombine(target, "level.dat")));
+        QVERIFY(QFile::exists(FS::PathCombine(target, "region/r.0.0.mca")));
+        QVERIFY(!QFileInfo(link).isSymLink());
+        QVERIFY(destroyed);
+#endif
+    }
+};
+
+QTEST_GUILESS_MAIN(WorldTest)
+
+#include "World_test.moc"
