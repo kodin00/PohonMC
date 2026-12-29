@@ -905,9 +905,15 @@ void InstanceList::on_InstFolderChanged([[maybe_unused]] const Setting& setting,
         m_instDir = newInstDir;
         m_groupsLoaded = false;
         m_groupFileUnreadable = false;
-        beginRemoveRows(QModelIndex(), 0, count());
-        m_instances.erase(m_instances.begin(), m_instances.end());
-        endRemoveRows();
+        if (count() > 0) {
+            // Let open windows close before their instances are destroyed.
+            for (auto& instance : m_instances) {
+                instance->invalidate();
+            }
+            beginRemoveRows(QModelIndex(), 0, count() - 1);
+            m_instances.clear();
+            endRemoveRows();
+        }
         emit instancesChanged();
     }
 }

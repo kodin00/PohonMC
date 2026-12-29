@@ -121,6 +121,33 @@ class InstanceListTest : public QObject {
         QVERIFY2(QFileInfo(staged).canonicalFilePath().startsWith(path("old") + '/'), qPrintable(staged));
         FS::deletePath(staged);
     }
+
+    void test_changeFolderInvalidatesInstances()
+    {
+        createInstance(path("old"), "one");
+        createInstance(path("old"), "two");
+        createInstance(path("new"), "three");
+        InstanceList list(m_settings.get(), path("old"));
+        list.loadList();
+        QCOMPARE(list.count(), 2);
+
+        int gone = 0;
+        for (int i = 0; i < list.count(); i++) {
+            connect(list.at(i), &BaseInstance::statusChanged, this, [&gone](BaseInstance::Status, BaseInstance::Status status) {
+                if (status == BaseInstance::Status::Gone)
+                    gone++;
+            });
+        }
+        int lastRemoved = -1;
+        connect(&list, &QAbstractItemModel::rowsAboutToBeRemoved, this,
+                [&lastRemoved](const QModelIndex&, int, int last) { lastRemoved = last; });
+        changeFolder(list, path("new"));
+
+        QCOMPARE(gone, 2);
+        QCOMPARE(lastRemoved, 1);
+        QCOMPARE(list.count(), 1);
+        QVERIFY(list.getInstanceById("three"));
+    }
 };
 
 QTEST_GUILESS_MAIN(InstanceListTest)
