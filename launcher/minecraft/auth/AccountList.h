@@ -164,6 +164,6 @@ class AccountList : public QAbstractListModel {
      */
     bool m_autosave = false;
 
-    //! True if the existing account list file could not be loaded. It is set aside instead of being overwritten.
+    //! True if the existing account list file could not be loaded completely. It is set aside instead of being overwritten.
     bool m_listFileUnreadable = false;
 };

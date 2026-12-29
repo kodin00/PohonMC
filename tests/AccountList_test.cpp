@@ -75,6 +75,68 @@ class AccountListTest : public QObject {
         QVERIFY(reloaded.loadList());
     }
 
+    void test_skippedAccountsArePreserved_data()
+    {
+        QTest::addColumn<QByteArray>("contents");
+        QTest::addColumn<int>("count");
+        QTest::newRow("unknown type") << QByteArray(R"({"formatVersion": 3, "accounts": [{"type": "Offline"}, {"type": "Future"}]})") << 1;
+        QTest::newRow("no type") << QByteArray(R"({"formatVersion": 3, "accounts": [{"typ": "MSA"}, {"type": "Offline"}]})") << 1;
+        QTest::newRow("not an object") << QByteArray(R"({"formatVersion": 3, "accounts": [["MSA"]]})") << 0;
+        QTest::newRow("accounts is an object") << QByteArray(R"({"formatVersion": 3, "accounts": {"type": "MSA"}})") << 0;
+    }
+
+    void test_skippedAccountsArePreserved()
+    {
+        QFETCH(QByteArray, contents);
+        QFETCH(int, count);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("accounts.json");
+        FS::write(path, contents);
+
+        AccountList list;
+        list.setListFilePath(path, true);
+        QVERIFY(list.loadList());
+        QCOMPARE(list.count(), count);
+        QCOMPARE(files(dir), QStringList{ "accounts.json" });
+
+        QVERIFY(list.saveList());
+        QVERIFY(list.saveList());
+        QCOMPARE(files(dir), (QStringList{ "accounts.json", "accounts.json.broken" }));
+        QCOMPARE(FS::read(dir.filePath("accounts.json.broken")), contents);
+    }
+
+    void test_validListIsReplaced_data()
+    {
+        QTest::addColumn<QByteArray>("contents");
+        QTest::addColumn<int>("count");
+        QTest::newRow("empty") << QByteArray(R"({"formatVersion": 3, "accounts": []})") << 0;
+        QTest::newRow("all types") << QByteArray(
+                                          R"({"formatVersion": 3, "accounts": [{"type": "MSA"}, {"type": "Ely"}, {"type": "Offline"}]})")
+                                   << 3;
+        QTest::newRow("incomplete profile") << QByteArray(R"({"formatVersion": 3, "accounts": [{"type": "MSA", "profile": {"id": "1"}}]})")
+                                            << 1;
+        QTest::newRow("same profile twice") << QByteArray(R"({"formatVersion": 3, "accounts": [
+            {"type": "Offline", "profile": {"id": "1", "name": "a", "skin": {"id": "", "url": "", "variant": ""}, "capes": []}},
+            {"type": "Offline", "profile": {"id": "1", "name": "a", "skin": {"id": "", "url": "", "variant": ""}, "capes": []}}]})")
+                                            << 1;
+    }
+
+    void test_validListIsReplaced()
+    {
+        QFETCH(QByteArray, contents);
+        QFETCH(int, count);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("accounts.json");
+        FS::write(path, contents);
+
+        AccountList list;
+        list.setListFilePath(path, true);
+        QVERIFY(list.loadList());
+        QCOMPARE(list.count(), count);
+        QVERIFY(list.saveList());
+        QCOMPARE(files(dir), QStringList{ "accounts.json" });
+    }
+
     void test_unknownFormatIsPreserved()
     {
         QTemporaryDir dir;

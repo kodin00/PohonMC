@@ -499,6 +499,9 @@ bool AccountList::loadList()
 
 bool AccountList::loadV3(QJsonObject& root)
 {
+    // Whatever is skipped below would be lost with the next save.
+    m_listFileUnreadable = !root.value("accounts").isArray();
+
     beginResetModel();
     QJsonArray accounts = root.value("accounts").toArray();
     for (QJsonValue accountVal : accounts) {
@@ -519,6 +522,7 @@ bool AccountList::loadV3(QJsonObject& root)
             }
         } else {
             qWarning() << "Failed to load an account.";
+            m_listFileUnreadable = true;
         }
     }
     endResetModel();
