@@ -50,6 +50,11 @@ void PostLaunchCommand::executeTask()
     auto cmd = m_parent->substituteVariables(m_command);
     emit logLine(tr("Running Post-Launch command: %1").arg(cmd), MessageLevel::Launcher);
     auto args = QProcess::splitCommand(cmd);
+    if (args.isEmpty()) {
+        emit logLine(tr("The Post-Launch command is empty, skipping it.\n\n"), MessageLevel::Launcher);
+        emitSucceeded();
+        return;
+    }
 
     const QString program = args.takeFirst();
     m_process.start(program, args);
