@@ -59,6 +59,8 @@ struct Entry {
     QString address;
     QByteArray icon;
     std::optional<bool> acceptTextures;
+    // The entry as it is in the file, with the data that this launcher does not know.
+    std::shared_ptr<const nbt::tag_compound> original;
 };
 // The servers in a parsed file. Without a list there are none, and a text that an entry lacks is empty; nullopt when the
 // list holds something other than servers.

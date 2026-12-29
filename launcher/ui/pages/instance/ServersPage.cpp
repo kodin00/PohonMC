@@ -67,24 +67,28 @@ struct Server {
         m_name = name;
         m_address = address;
     }
-    Server(const ServersDat::Entry& entry) : m_name(entry.name), m_address(entry.address), m_icon(entry.icon)
+    Server(const ServersDat::Entry& entry) : m_original(entry.original), m_name(entry.name), m_address(entry.address), m_icon(entry.icon)
     {
         if (entry.acceptTextures) {
             m_acceptsTextures = *entry.acceptTextures ? AcceptsTextures::ALWAYS : AcceptsTextures::NEVER;
         }
     }
 
-    void serialize(nbt::tag_compound& server)
+    nbt::tag_compound serialize() const
     {
-        server.insert("name", m_name.trimmed().toUtf8().toStdString());
-        server.insert("ip", m_address.trimmed().toUtf8().toStdString());
-        if (m_icon.size()) {
-            server.insert("icon", m_icon.toBase64().toStdString());
-        }
+        // Everything that cannot be edited here, such as the icon, stays as the game wrote it.
+        auto server = m_original ? *m_original : nbt::tag_compound();
+        server.put("name", m_name.trimmed().toUtf8().toStdString());
+        server.put("ip", m_address.trimmed().toUtf8().toStdString());
         if (m_acceptsTextures != AcceptsTextures::ASK) {
-            server.insert("acceptTextures", nbt::tag_byte(m_acceptsTextures == AcceptsTextures::ALWAYS));
+            server.put("acceptTextures", nbt::tag_byte(m_acceptsTextures == AcceptsTextures::ALWAYS));
+        } else {
+            server.erase("acceptTextures");
         }
+        return server;
     }
+
+    std::shared_ptr<const nbt::tag_compound> m_original;  // nullptr for a server that was added here
 
     // Data - persistent and user changeable
     QString m_name;
@@ -362,6 +366,7 @@ class ServersModel : public QAbstractListModel {
         }
         m_servers.swap(servers);
         m_loaded = entries.has_value();
+        m_serversDat = std::move(serversDat);
         endResetModel();
     }
 
@@ -422,16 +427,13 @@ class ServersModel : public QAbstractListModel {
         QString path = serversPath();
         qDebug() << "Server list about to be saved to" << path;
 
-        nbt::tag_compound out;
         nbt::tag_list list;
-        for (auto& server : m_servers) {
-            nbt::tag_compound serverNbt;
-            server.serialize(serverNbt);
-            list.push_back(std::move(serverNbt));
+        for (const auto& server : m_servers) {
+            list.push_back(server.serialize());
         }
-        out.insert("servers", nbt::value(std::move(list)));
+        m_serversDat->put("servers", nbt::value(std::move(list)));
 
-        if (!ServersDat::write(path, &out)) {
+        if (!ServersDat::write(path, m_serversDat.get())) {
             qDebug() << "Failed to save server list:" << path << "Will try again.";
             scheduleSave();
         }
@@ -491,6 +493,7 @@ class ServersModel : public QAbstractListModel {
     bool m_observed = false;
     bool m_dirty = false;
     QString m_path;
+    std::unique_ptr<nbt::tag_compound> m_serversDat;  // the file as it was loaded; only `servers` is replaced
     QList<Server> m_servers;
     QFileSystemWatcher* m_watcher = nullptr;
     QTimer m_saveTimer;

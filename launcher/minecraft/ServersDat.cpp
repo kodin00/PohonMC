@@ -89,6 +89,7 @@ std::optional<QList<ServersDat::Entry>> ServersDat::entries(const nbt::tag_compo
                                                                   : QString();
             };
             Entry entry;
+            entry.original = std::make_shared<const nbt::tag_compound>(server);
             entry.name = text("name");
             entry.address = text("ip");
             entry.icon = QByteArray::fromBase64(text("icon").toUtf8());

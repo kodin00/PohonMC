@@ -119,6 +119,9 @@ ecm_add_test(FlamePackManifest_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VER
 ecm_add_test(SharePack_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME SharePack)
 
+ecm_add_test(ServersPage_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME ServersPage)
+
 ecm_add_test(Index_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME Index)
 
