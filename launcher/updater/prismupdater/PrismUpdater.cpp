@@ -540,8 +540,8 @@ void PrismUpdaterApp::moveAndFinishUpdate(QDir target)
         auto install_path = FS::PathCombine(target.absolutePath(), rel_path);
         logUpdate(tr("Installing %1 from %2").arg(install_path).arg(to_install_file));
         FS::ensureFilePathExists(install_path);
-        auto result = FS::copy(to_install_file, install_path).overwrite(true)();
-        if (!result) {
+        FS::copy install(to_install_file, install_path);
+        if (!install.overwrite(true)() || install.totalFailed() > 0) {
             logUpdate(tr("Failed copy %1 to %2").arg(to_install_file).arg(install_path));
             return true;
         }
@@ -571,6 +571,15 @@ void PrismUpdaterApp::moveAndFinishUpdate(QDir target)
 
     if (error) {
         logUpdate(tr("There were errors installing the update."));
+        QString backup_dir;
+        try {
+            backup_dir = QString::fromUtf8(FS::read(FS::PathCombine(m_dataPath, ".prism_launcher_update_backup_path.txt"))).trimmed();
+        } catch (const FS::FileSystemException& err) {
+            logUpdate(tr("The backup could not be found: %1").arg(err.cause()));
+        }
+        // the data folder can be shared, so make sure that the backup was made of this install
+        if (QFileInfo backup(backup_dir); !backup_dir.isEmpty() && backup.isDir() && backup.dir() == target)
+            restoreBackup(backup_dir, target.absolutePath());
         auto fail_marker = FS::PathCombine(m_dataPath, ".prism_launcher_update.fail");
         FS::copy(m_updateLogPath, fail_marker).overwrite(true)();
     } else {
