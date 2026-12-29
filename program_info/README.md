@@ -5,7 +5,7 @@ This directory holds what makes the built program PohonMC Launcher: its names, i
 | What | Files |
 | --- | --- |
 | Names, application ID, user agent, environment variable prefix, authors and copyright | `CMakeLists.txt` |
-| Icons used by the build | `io.github.kodin00.PohonMCLauncher.svg`, `io.github.kodin00.PohonMCLauncher_256.png`, `pohonmc.ico` (Windows), `pohonmc.icns` and `PohonMCLauncher.icon/` (macOS), `pohonmc.qrc.in` |
+| Icons used by the build | `io.github.kodin00.PohonMCLauncher.svg`, `io.github.kodin00.PohonMCLauncher.bigsur.svg` (source of the macOS icon), `io.github.kodin00.PohonMCLauncher_256.png`, `pohonmc.ico` (Windows), `pohonmc.icns` and `PohonMCLauncher.icon/` (macOS), `pohonmc.qrc.in` |
 | Linux desktop integration | `io.github.kodin00.PohonMCLauncher.desktop.in`, `.metainfo.xml.in` and `.mime.xml` with the same prefix |
 | Windows resources and installer | `pohonmc.rc.in`, `pohonmc.manifest.in`, `win_install.nsi.in` |
 | macOS signing | `App.entitlements`, `AdhocSignedApp.entitlements` |
@@ -14,7 +14,9 @@ This directory holds what makes the built program PohonMC Launcher: its names, i
 
 Files ending in `.in` are templates which CMake fills in at configure time.
 
-The `org.prismlauncher.*` and `prismlauncher-monochrome` artwork and `genicons.sh` come from upstream. `genicons.sh` refers to files which are not here, so it does not regenerate PohonMC's icons.
+After you change the logo, run `./genicons.sh` in this directory. It makes `pohonmc.ico` and `pohonmc.icns` from the two PohonMC SVG files, and copies the logo to `launcher/resources/multimc/scalable/launcher.svg`. It needs `inkscape` and `oxipng`, plus `icotool` for the Windows icon and `iconutil`, which only macOS has, for the macOS icon. Without the tools it prints an error and leaves that icon as it was. It does not make `io.github.kodin00.PohonMCLauncher_256.png`.
+
+The `org.prismlauncher.*` and `prismlauncher-monochrome` artwork comes from upstream.
 
 Service URLs, client IDs and API keys are not here. They are cache variables in the root `CMakeLists.txt`, described in [dev-docs/configuration.md](../dev-docs/configuration.md).
 
