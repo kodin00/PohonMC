@@ -917,35 +917,53 @@ void PrismUpdaterApp::performInstall(QFileInfo file)
 
 void PrismUpdaterApp::unpackAndInstall(QFileInfo archive)
 {
+    // The install is untouched until the backup starts. Everything that can fail before that only has to release the lock.
+    auto update_lock_path = FS::PathCombine(m_dataPath, ".prism_launcher_update.lock");
+
+    auto loc = unpackArchive(archive);
+    if (!loc) {
+        FS::deletePath(update_lock_path);
+        return exit(1);  // unpack failure
+    }
+
+    QProcess proc = QProcess();
+
+    auto exe_name = QStringLiteral("%1_updater").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME);
+#if defined Q_OS_WIN32
+    exe_name.append(".exe");
+
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
+    proc.setProcessEnvironment(env);
+#else
+    exe_name.prepend("bin/");
+#endif
+
+    auto new_updater_path = loc.value().absoluteFilePath(exe_name);
+    if (!QFileInfo(new_updater_path).isFile()) {
+        logUpdate(tr("The update does not contain '%1'").arg(new_updater_path));
+        FS::deletePath(update_lock_path);
+        return showFatalErrorMessage(tr("Invalid Update"), tr("The update does not contain '%1'").arg(new_updater_path));
+    }
+
+    auto marker_file_path = loc.value().absoluteFilePath(".prism_launcher_updater_unpack.marker");
+    try {
+        FS::write(marker_file_path, m_rootPath.toUtf8());
+    } catch (const FS::FileSystemException& err) {
+        logUpdate(tr("Failed to prepare the update: %1").arg(err.cause()));
+        FS::deletePath(update_lock_path);
+        return showFatalErrorMessage(tr("Update Failed"), tr("Failed to prepare the update: %1").arg(err.cause()));
+    }
+
     logUpdate(tr("Backing up install"));
     backupAppDir();
 
-    if (auto loc = unpackArchive(archive)) {
-        auto marker_file_path = loc.value().absoluteFilePath(".prism_launcher_updater_unpack.marker");
-        FS::write(marker_file_path, m_rootPath.toUtf8());
-
-        QProcess proc = QProcess();
-
-        auto exe_name = QStringLiteral("%1_updater").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME);
-#if defined Q_OS_WIN32
-        exe_name.append(".exe");
-
-        auto env = QProcessEnvironment::systemEnvironment();
-        env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-        proc.setProcessEnvironment(env);
-#else
-        exe_name.prepend("bin/");
-#endif
-
-        auto new_updater_path = loc.value().absoluteFilePath(exe_name);
-        logUpdate(tr("Starting new updater at '%1'").arg(new_updater_path));
-        if (!proc.startDetached(new_updater_path, { "-d", m_dataPath }, loc.value().absolutePath())) {
-            logUpdate(tr("Failed to launch '%1' %2").arg(new_updater_path).arg(proc.errorString()));
-            return exit(10);
-        }
-        return exit();  // up to the new updater now
+    logUpdate(tr("Starting new updater at '%1'").arg(new_updater_path));
+    if (!proc.startDetached(new_updater_path, { "-d", m_dataPath }, loc.value().absolutePath())) {
+        logUpdate(tr("Failed to launch '%1' %2").arg(new_updater_path).arg(proc.errorString()));
+        return exit(10);
     }
-    return exit(1);  // unpack failure
+    return exit();  // up to the new updater now
 }
 
 void PrismUpdaterApp::backupAppDir()
