@@ -16,6 +16,9 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTest>
 
 #include "modplatform/flame/PackManifest.h"
@@ -65,6 +68,40 @@ class FlamePackManifestTest : public QObject {
 
         QCOMPARE(oldFiles.keys(), toDelete);
         QCOMPARE(newFiles.keys(), toDownload);
+    }
+
+    void loadsFileVersions_data()
+    {
+        QTest::addColumn<QList<int>>("ids");
+
+        QTest::newRow("one file") << QList<int>{ 7 };
+        QTest::newRow("two files") << QList<int>{ 7, 8 };
+    }
+
+    void loadsFileVersions()
+    {
+        QFETCH(QList<int>, ids);
+
+        // The reply has a list for any number of files
+        QJsonArray data;
+        for (int id : ids) {
+            data.append(QJsonObject{ { "id", id },
+                                     { "modId", id * 10 },
+                                     { "fileDate", "2026-01-01T00:00:00Z" },
+                                     { "displayName", "Example" },
+                                     { "fileName", QString("example-%1.jar").arg(id) },
+                                     { "releaseType", 1 },
+                                     { "gameVersions", QJsonArray{ "1.21" } } });
+        }
+
+        auto files = filesWithIds(ids);
+        Flame::loadFileVersions(files, QJsonDocument(QJsonObject{ { "data", data } }));
+
+        QCOMPARE(files.keys(), ids);
+        for (int id : ids) {
+            QCOMPARE(files[id].version.fileName, QString("example-%1.jar").arg(id));
+            QCOMPARE(files[id].targetFolder, QString("mods"));
+        }
     }
 };
 
