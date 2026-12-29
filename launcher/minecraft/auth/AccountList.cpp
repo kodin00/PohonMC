@@ -448,6 +448,7 @@ bool AccountList::loadList()
     }
 
     QFile file(m_listFilePath);
+    m_listFileUnreadable = file.exists();
 
     // Try to open the file and fail if we can't.
     // TODO: We should probably report this error to the user.
@@ -477,6 +478,7 @@ bool AccountList::loadList()
         return false;
     }
 
+    m_listFileUnreadable = false;
     QJsonObject root = jsonDoc.object();
 
     // Make sure the format version matches.
@@ -536,6 +538,20 @@ bool AccountList::saveList()
         QDir badDir(m_listFilePath);
         badDir.removeRecursively();
     }
+
+    // Never overwrite accounts that could not be read. They may still be recoverable by hand.
+    if (m_listFileUnreadable && QFile::exists(m_listFilePath)) {
+        const QString folder = finfo.absolutePath();
+        const QString brokenPath = FS::PathCombine(folder, FS::DirNameFromString(finfo.fileName() + ".broken", folder));
+        if (!QFile::rename(m_listFilePath, brokenPath)) {
+            qCritical() << "Not saving accounts because the unreadable account list" << m_listFilePath << "could not be moved to"
+                        << brokenPath;
+            return false;
+        }
+        QFile::setPermissions(brokenPath, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
+        qWarning() << "The unreadable account list was moved to" << brokenPath;
+    }
+    m_listFileUnreadable = false;
 
     qDebug() << "Writing account list to" << m_listFilePath;
 
