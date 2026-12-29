@@ -293,6 +293,23 @@ class NetRequestTest : public QObject {
         const auto received = QByteArray::fromPercentEncoding(body.mid(8).replace('+', ' '));
         QCOMPARE(QString::fromUtf8(received), log);
     }
+
+    void test_logUploadNamesServerError()
+    {
+        HttpTestServer server([](const HttpTestServer::Request&) {
+            return HttpTestServer::response("200 OK", {}, R"({"success":false,"error":"log is too large"})");
+        });
+        PasteUpload upload("log", server.url("").toString(), PasteUpload::Mclogs);
+        upload.setNetwork(&m_network);
+        QSignalSpy failed(&upload, &Task::failed);
+
+        run(upload);
+
+        QCOMPARE(upload.getState(), Task::State::Failed);
+        QVERIFY2(upload.failReason().contains("log is too large"), qPrintable(upload.failReason()));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().first().toString(), upload.failReason());
+    }
 };
 
 QTEST_GUILESS_MAIN(NetRequestTest)

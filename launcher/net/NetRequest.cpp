@@ -368,9 +368,9 @@ void NetRequest::downloadFinished()
         m_state = m_sink->write(data);
         if (m_state != State::Succeeded) {
             qCDebug(logCat) << getUid().toString() << "Request failed to write:" << m_url.toString();
-            m_sink->abort();
             m_failReason = m_sink->failReason();
-            emit failed(m_sink->failReason());
+            m_sink->abort();
+            emit failed(m_failReason);
             emit finished();
             return;
         }
@@ -380,9 +380,9 @@ void NetRequest::downloadFinished()
     m_state = m_sink->finalize(*m_reply.get());
     if (m_state != State::Succeeded) {
         qCDebug(logCat) << getUid().toString() << "Request failed to finalize:" << m_url.toString();
-        m_sink->abort();
         m_failReason = m_sink->failReason();
-        emit failed(m_sink->failReason());
+        m_sink->abort();
+        emit failed(m_failReason);
         emit finished();
         return;
     }
