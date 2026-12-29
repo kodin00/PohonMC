@@ -220,6 +220,12 @@ void NetRequest::sslErrors(const QList<QSslError>& errors)
 
 auto NetRequest::handleRedirect() -> bool
 {
+    // Location is also valid in other answers, for example to name the resource that a 201 Created is about
+    const int status = replyStatusCode();
+    if (status < 300 || status > 399) {
+        return false;
+    }
+
     QUrl redirect = m_reply->header(QNetworkRequest::LocationHeader).toUrl();
     if (!redirect.isValid()) {
         if (!m_reply->hasRawHeader("Location")) {

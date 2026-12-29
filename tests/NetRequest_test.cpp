@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PohonMC Launcher - Minecraft Launcher
+ *  Copyright (C) 2026 PohonMC contributors
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <net/Download.h>
+#include <net/Upload.h>
+
+#include "HttpTestServer.h"
+
+class NetRequestTest : public QObject {
+    Q_OBJECT
+
+    static constexpr int s_timeout = 20000;
+
+    QNetworkAccessManager m_network;
+
+    /// Runs the task and checks that it ends exactly once.
+    void run(Task& task)
+    {
+        QSignalSpy finished(&task, &Task::finished);
+        task.start();
+        QTRY_VERIFY_WITH_TIMEOUT(!finished.isEmpty(), s_timeout);
+        // let a second signal arrive, if there is one
+        QTest::qWait(100);
+        QCOMPARE(finished.count(), 1);
+    }
+
+   private slots:
+    void init()
+    {
+        m_network.setProxy(QNetworkProxy::NoProxy);
+        m_network.setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+    }
+
+    void test_createdWithLocationIsNotARedirect()
+    {
+        HttpTestServer server([](const HttpTestServer::Request& request) {
+            if (request.target == "/codes") {
+                return HttpTestServer::response("201 Created", { "Location: /codes/PM-1" }, R"({"code":"PM-1"})");
+            }
+            return HttpTestServer::response("405 Method Not Allowed");
+        });
+        auto [request, response] = Net::Upload::makeByteArray(server.url("/codes"), "{}");
+        request->setNetwork(&m_network);
+
+        run(*request);
+
+        QCOMPARE(server.requests.size(), 1);
+        QVERIFY2(request->wasSuccessful(), qPrintable(request->failReason()));
+        QCOMPARE(request->replyStatusCode(), 201);
+        QCOMPARE(*response, QByteArray(R"({"code":"PM-1"})"));
+    }
+
+    void test_redirectIsFollowed_data()
+    {
+        QTest::addColumn<QNetworkRequest::RedirectPolicy>("policy");
+
+        QTest::newRow("by Qt") << QNetworkRequest::NoLessSafeRedirectPolicy;
+        QTest::newRow("by NetRequest") << QNetworkRequest::ManualRedirectPolicy;
+    }
+
+    void test_redirectIsFollowed()
+    {
+        QFETCH(QNetworkRequest::RedirectPolicy, policy);
+        m_network.setRedirectPolicy(policy);
+
+        HttpTestServer server([](const HttpTestServer::Request& request) {
+            if (request.target == "/start") {
+                return HttpTestServer::response("302 Found", { "Location: /target" });
+            }
+            return HttpTestServer::response("200 OK", {}, "content");
+        });
+        auto [request, response] = Net::Download::makeByteArray(server.url("/start"));
+        request->setNetwork(&m_network);
+
+        run(*request);
+
+        QVERIFY2(request->wasSuccessful(), qPrintable(request->failReason()));
+        QCOMPARE(server.requests.size(), 2);
+        QCOMPARE(server.requests.last().target, QByteArray("/target"));
+        QCOMPARE(*response, QByteArray("content"));
+    }
+};
+
+QTEST_GUILESS_MAIN(NetRequestTest)
+
+#include "NetRequest_test.moc"

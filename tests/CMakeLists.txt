@@ -42,6 +42,28 @@ ecm_add_test(ParseUtils_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MA
 ecm_add_test(Task_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME Task)
 
+# Launcher_logic builds the network code with LAUNCHER_APPLICATION, which needs a running Application.
+# Compile the sources without it here, the same way the updater does.
+set(NET_TEST_SOURCES
+    net/Download.cpp
+    net/FileSink.cpp
+    net/Logging.cpp
+    net/NetJob.cpp
+    net/NetRequest.cpp
+    net/Upload.cpp
+    tasks/ConcurrentTask.cpp
+    tasks/Task.cpp
+    DesktopServices.cpp
+    FileSystem.cpp
+    MMCTime.cpp
+    StringUtils.cpp
+)
+list(TRANSFORM NET_TEST_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/launcher/")
+ecm_add_test(NetRequest_test.cpp ${NET_TEST_SOURCES}
+    LINK_LIBRARIES BuildConfig Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME NetRequest)
+target_include_directories(NetRequest PRIVATE "${CMAKE_SOURCE_DIR}/launcher")
+
 ecm_add_test(INIFile_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME INIFile)
 
