@@ -504,7 +504,7 @@ bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<F
             throw JSONValidationError(QStringLiteral("Unknown format version: %1").arg(formatVersion));
         }
 
-    } catch (const JSONValidationError& e) {
+    } catch (const Exception& e) {
         setError(tr("Could not understand pack index:\n") + e.cause());
         return false;
     }

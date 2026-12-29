@@ -30,6 +30,7 @@
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
 #include "minecraft/MinecraftInstance.h"
+#include "modplatform/flame/FlameInstanceCreationTask.h"
 #include "modplatform/modrinth/ModrinthInstanceCreationTask.h"
 #include "settings/INISettingsObject.h"
 
@@ -234,6 +235,20 @@ class InstanceCreationTaskTest : public QObject {
 
         QCOMPARE(task.getState(), Task::State::Failed);
         QVERIFY2(task.failReason().contains("Unknown format version: 42"), qPrintable(task.failReason()));
+    }
+
+    void unreadableIndexIsAnError()
+    {
+        const auto staging = m_dir->filePath("staging");
+
+        ModrinthCreationTask modrinth(staging, m_globalSettings.get(), nullptr, QString());
+        modrinth.setCreateOnly();
+        modrinth.start();
+        QCOMPARE(modrinth.getState(), Task::State::Failed);
+        QVERIFY2(modrinth.failReason().contains("Could not understand pack index"), qPrintable(modrinth.failReason()));
+
+        FlameCreationTask flame(staging, m_globalSettings.get(), nullptr, QString(), QString());
+        QVERIFY(!flame.createInstance());
     }
 };
 

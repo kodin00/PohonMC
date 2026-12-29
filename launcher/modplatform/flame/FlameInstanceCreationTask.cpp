@@ -111,7 +111,7 @@ bool FlameCreationTask::updateInstance()
 
     try {
         Flame::loadManifest(m_pack, index_path);
-    } catch (const JSONValidationError& e) {
+    } catch (const Exception& e) {
         setError(tr("Could not understand pack manifest:\n") + e.cause());
         return false;
     }
@@ -294,7 +294,7 @@ std::unique_ptr<MinecraftInstance> FlameCreationTask::createInstance()
         FS::ensureFilePathExists(new_index_place);
         FS::move(index_path, new_index_place);
 
-    } catch (const JSONValidationError& e) {
+    } catch (const Exception& e) {
         setError(tr("Could not understand pack manifest:\n") + e.cause());
         return nullptr;
     }
