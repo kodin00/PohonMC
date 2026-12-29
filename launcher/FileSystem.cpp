@@ -644,14 +644,19 @@ void ExternalLinkFileProcess::runLinkFile()
 
 bool moveByCopy(const QString& source, const QString& dest)
 {
+    const QFileInfo destInfo(dest);
+    const bool destExisted = destInfo.exists() || destInfo.isSymLink();
     if (!copy(source, dest)()) {  // copy
         qDebug() << "Copy of" << source << "to" << dest << "failed!";
+        if (!destExisted) {
+            deletePath(dest);
+        }
         return false;
     }
     if (!deletePath(source)) {  // remove original
-        qDebug() << "Deletion of" << source << "failed!";
-        return false;
-    };
+        // Everything is at dest now, and source may already be incomplete, so this is not a reason to report a failure.
+        qWarning() << "Moved" << source << "to" << dest << "but could not remove the original";
+    }
     return true;
 }
 

@@ -73,6 +73,28 @@ class LinkTask : public Task {
     bool m_linkRecursive = true;
 };
 
+// Nothing can be renamed or removed directly inside of the folder while this exists.
+class ReadOnlyFolder {
+   public:
+    explicit ReadOnlyFolder(const QString& path) : m_path(path)
+    {
+#ifndef Q_OS_WIN32  // the read-only attribute of a Windows folder does not protect its contents
+        QFile::setPermissions(m_path, QFileDevice::ReadOwner | QFileDevice::ExeOwner);
+        QFile probe(FS::PathCombine(m_path, "probe"));
+        m_enforced = !probe.open(QIODevice::WriteOnly);
+        if (!m_enforced) {
+            probe.remove();
+        }
+#endif
+    }
+    ~ReadOnlyFolder() { QFile::setPermissions(m_path, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner); }
+    bool isEnforced() const { return m_enforced; }
+
+   private:
+    QString m_path;
+    bool m_enforced = false;
+};
+
 class FileSystemTest : public QObject {
     Q_OBJECT
 
@@ -337,6 +359,68 @@ class FileSystemTest : public QObject {
         QVERIFY(copy.overwrite(true)());
         QCOMPARE(copy.totalFailed(), 0);
         QCOMPARE(copy.totalCopied(), 5);
+    }
+
+    void test_move_mergeFailure_keepsBothSides()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString source = tempDir.filePath("source");
+        const QString target = tempDir.filePath("target");
+        FS::write(FS::PathCombine(source, "a.txt"), "a");
+        FS::write(FS::PathCombine(source, "folder", "b.txt"), "b");
+        // The target is not empty, so it cannot be replaced with a rename, and the file blocks one of the copies.
+        FS::write(FS::PathCombine(target, "folder"), "in the way");
+
+        QVERIFY(!FS::move(source, target));
+        QCOMPARE(FS::read(FS::PathCombine(source, "a.txt")), QByteArray("a"));
+        QCOMPARE(FS::read(FS::PathCombine(source, "folder", "b.txt")), QByteArray("b"));
+        QCOMPARE(FS::read(FS::PathCombine(target, "folder")), QByteArray("in the way"));
+    }
+
+    void test_move_whenSourceCannotBeRemoved()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString parent = tempDir.filePath("parent");
+        const QString source = FS::PathCombine(parent, "source");
+        const QString target = tempDir.filePath("target");
+        FS::write(FS::PathCombine(source, "a.txt"), "a");
+        FS::write(FS::PathCombine(source, "folder", "b.txt"), "b");
+
+        ReadOnlyFolder readOnly(parent);
+        if (!readOnly.isEnforced()) {
+            QSKIP("File permissions are not enforced for this user");
+        }
+        // The source may already be gone in part, so the complete copy is the one that counts.
+        QVERIFY(FS::move(source, target));
+        QCOMPARE(FS::read(FS::PathCombine(target, "a.txt")), QByteArray("a"));
+        QCOMPARE(FS::read(FS::PathCombine(target, "folder", "b.txt")), QByteArray("b"));
+    }
+
+    void test_move_failure_leavesNoPartialTarget()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString parent = tempDir.filePath("parent");
+        const QString source = FS::PathCombine(parent, "source");
+        const QString target = tempDir.filePath("target");
+        FS::write(FS::PathCombine(source, "a.txt"), "a");
+        const QString unreadable = FS::PathCombine(source, "b.txt");
+        FS::write(unreadable, "b");
+
+        ReadOnlyFolder readOnly(parent);
+        if (!readOnly.isEnforced()) {
+            QSKIP("File permissions are not enforced for this user");
+        }
+        QVERIFY(QFile::setPermissions(unreadable, QFileDevice::WriteOwner));
+        const bool moved = FS::move(source, target);
+        QVERIFY(QFile::setPermissions(unreadable, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+
+        QVERIFY(!moved);
+        QVERIFY(!QFileInfo::exists(target));
+        QCOMPARE(FS::read(FS::PathCombine(source, "a.txt")), QByteArray("a"));
+        QCOMPARE(FS::read(unreadable), QByteArray("b"));
     }
 
     void test_getDesktop() { QCOMPARE(FS::getDesktopDir(), QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)); }

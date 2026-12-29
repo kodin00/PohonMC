@@ -279,10 +279,10 @@ class create_link : public QObject {
 };
 
 /**
- * @brief moves a file by renaming it
+ * @brief moves a file by renaming it, or by copying it when it can not be renamed
  * @param source source file path
  * @param dest destination filepath
- *
+ * @return whether everything is at dest. After a copy, parts of source that could not be removed may remain.
  */
 bool move(const QString& source, const QString& dest);
 
