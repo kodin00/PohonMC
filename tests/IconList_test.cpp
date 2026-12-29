@@ -19,6 +19,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -57,6 +58,20 @@ class IconListTest : public QObject {
         QCOMPARE(list.getDirectory(), directory);
         QVERIFY(list.icon("root"));
         QVERIFY(list.icon("one"));
+    }
+
+    void failedInstallIsLogged()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QDir dir(temp.path());
+        QVERIFY(dir.mkpath("icons"));
+        QVERIFY(writeIcon(dir.filePath("icons/taken.png")));
+        QVERIFY(writeIcon(dir.filePath("taken.png")));
+
+        IconList list({}, dir.filePath("icons"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^Failed to install icon .*taken\\.png"));
+        list.installIcon(dir.filePath("taken.png"), {});
     }
 };
 

@@ -348,7 +348,9 @@ void IconList::installIcon(const QString& file, const QString& name)
         return;
 
     QString target = FS::PathCombine(getDirectory(), name.isEmpty() ? fileinfo.fileName() : name);
-    QFile::copy(file, target);
+    QFile source(file);
+    if (!source.copy(target))
+        qWarning() << "Failed to install icon" << file << "to" << target << "reason:" << source.errorString();
 }
 
 bool IconList::iconFileExists(const QString& key) const
