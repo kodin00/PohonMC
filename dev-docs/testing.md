@@ -21,10 +21,10 @@ ctest --test-dir build -C Debug -R '^Task$' --output-on-failure
 
 The program is also a normal executable (`build/Debug/Task` with the `Makefile` setup). `-functions` lists its test functions, and passing a function name runs only that function.
 
-Most tests use `QTEST_GUILESS_MAIN` and need no display. `IconList` and `ServersPage` use `QTEST_MAIN`, because one loads icons and the other creates widgets. For `IconList`, `ctest` sets `QT_QPA_PLATFORM=offscreen`. For `ServersPage` it does not, so on a computer without a display this test aborts unless you set the variable, as CI does:
+Most tests use `QTEST_GUILESS_MAIN` and need no display. `IconList` and `ServersPage` use `QTEST_MAIN`, because one loads icons and the other creates widgets. `ctest` starts both with `QT_QPA_PLATFORM=offscreen`, set in `tests/CMakeLists.txt`. Do the same for a new test with `QTEST_MAIN`. When you start such a test directly on a computer without a display, set the variable yourself:
 
 ```sh
-QT_QPA_PLATFORM=offscreen make test
+QT_QPA_PLATFORM=offscreen build/Debug/IconList
 ```
 
 ## Write a test

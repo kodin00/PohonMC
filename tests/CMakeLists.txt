@@ -121,6 +121,8 @@ ecm_add_test(SharePack_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJ
 
 ecm_add_test(ServersPage_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME ServersPage)
+# The page creates widgets, which need a platform plugin even on a machine without a display
+set_property(TEST ServersPage APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 ecm_add_test(Index_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME Index)
