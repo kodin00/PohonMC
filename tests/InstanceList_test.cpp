@@ -23,8 +23,31 @@
 
 #include <FileSystem.h>
 #include <InstanceList.h>
+#include <InstanceTask.h>
 #include <settings/INISettingsObject.h>
 #include <settings/Setting.h>
+
+// Replaces an instance. Finishing more than once stands in for the commit retries, without the time between them.
+class OverrideTask : public InstanceTask {
+   public:
+    OverrideTask(const QString& target, int attempts) : m_attempts(attempts)
+    {
+        setName(target);
+        setOverride(true, target);
+    }
+
+   protected:
+    void executeTask() override
+    {
+        FS::write(FS::PathCombine(m_stagingPath, "payload"), "");
+        for (int attempt = 0; attempt < m_attempts; attempt++) {
+            emit succeeded();
+        }
+    }
+
+   private:
+    int m_attempts;
+};
 
 class InstanceListTest : public QObject {
     Q_OBJECT
@@ -280,6 +303,33 @@ class InstanceListTest : public QObject {
         QVERIFY(!QFile::exists(path("instances/one")));
         QCOMPARE(list.getGroups(), QStringList{ "H" });
         QVERIFY(!FS::read(path("instances/instgroups.json")).contains("\"G\""));
+    }
+
+    void test_stagingFolderIsRemoved_data()
+    {
+        QTest::addColumn<QString>("target");
+        QTest::addColumn<int>("attempts");
+        QTest::addColumn<bool>("succeeds");
+        QTest::newRow("update") << "one" << 1 << true;
+        QTest::newRow("commit fails") << "file" << 5 << false;
+    }
+
+    void test_stagingFolderIsRemoved()
+    {
+        QFETCH(QString, target);
+        QFETCH(int, attempts);
+        QFETCH(bool, succeeds);
+        createInstance(path("instances"), "one");
+        FS::write(path("instances/file"), "");
+        InstanceList list(m_settings.get(), path("instances"));
+        list.loadList();
+
+        std::unique_ptr<Task> task(list.wrapInstanceTask(new OverrideTask(target, attempts)));
+        task->start();
+        QTRY_VERIFY(task->isFinished());
+        QCOMPARE(task->wasSuccessful(), succeeds);
+        QCOMPARE(QFile::exists(path("instances/one/payload")), succeeds);
+        QCOMPARE(QDir(path("instances/.tmp")).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList());
     }
 
     void test_undoTrashCanBeRetried()

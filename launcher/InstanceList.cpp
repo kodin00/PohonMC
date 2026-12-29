@@ -1009,12 +1009,15 @@ class InstanceStaging : public Task {
         unsigned sleepTime = backoff();
         if (m_parent->commitStagedInstance(m_stagingPath, *m_child, m_child->group(), *m_child)) {
             m_backoffTimer.stop();
+            // An update copies the files, so they are still there.
+            m_parent->destroyStagingPath(m_stagingPath);
             emitSucceeded();
             return;
         }
         // we actually failed, retry?
         if (sleepTime == maxBackoff) {
             m_backoffTimer.stop();
+            m_parent->destroyStagingPath(m_stagingPath);
             emitFailed(tr("Failed to commit instance, even after multiple retries. It is being blocked by something."));
             return;
         }
