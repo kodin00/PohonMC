@@ -38,11 +38,14 @@ void InstanceCreationTask::executeTask()
     }
 
     m_instance = createInstance();
-    if (!m_instance) {
-        if (m_abort) {
-            return;
-        }
 
+    // The task was aborted, or it already reported a failure, while creating the instance. The staging folder is gone by now,
+    // so nothing may be removed from the instance that was going to be updated.
+    if (!isRunning()) {
+        return;
+    }
+
+    if (!m_instance) {
         qWarning() << "Instance creation failed!";
         if (!m_error_message.isEmpty()) {
             qWarning() << "Reason:" << m_error_message;
