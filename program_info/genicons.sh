@@ -59,8 +59,7 @@ if command -v "inkscape" && command -v "iconutil" && command -v "oxipng"; then
 
     oxipng --opt max --strip all --alpha --interlace 0 "$d/icon_"*".png"
 
-    iconutil -c icns "$d"
-    cp -v "$d/pohonmc.icns" .
+    iconutil -c icns -o pohonmc.icns "$d"
 else
     echo "ERROR: macOS icons were NOT generated!" >&2
     echo "ERROR: requires inkscape, iconutil and oxipng in PATH"
