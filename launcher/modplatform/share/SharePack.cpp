@@ -54,7 +54,7 @@ bool fail(QString* error, const QString& message)
 }
 bool safeText(const QJsonValue& v, int max = 256)
 {
-    return v.isString() && !v.toString().trimmed().isEmpty() && v.toString().size() <= max &&
+    return v.isString() && !v.toString().trimmed().isEmpty() && v.toString().toUcs4().size() <= max &&
            !v.toString().contains(QRegularExpression(QStringLiteral("[\\x00-\\x1f\\x7f]")));
 }
 
@@ -177,7 +177,9 @@ bool SharePack::validate(const QJsonObject& obj, QString* error)
             return fail(error, QObject::tr("Invalid game dependency."));
     if (obj.contains("pohonServer")) {
         const auto server = obj.value("pohonServer").toObject();
-        if (!obj.value("pohonServer").isObject() || !safeText(server.value("name"), 64) || !validAddress(server.value("address")))
+        if (!safeText(server.value("name"), 64))
+            return fail(error, QObject::tr("Invalid server name in share code."));
+        if (!validAddress(server.value("address")))
             return fail(error, QObject::tr("Invalid server address in share code."));
     }
     if (!obj.value("files").isArray())

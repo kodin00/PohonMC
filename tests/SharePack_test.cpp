@@ -479,6 +479,15 @@ class SharePackTest : public QObject {
         }
         m["pohonServer"] = QJsonObject{ { "name", QString(65, 'x') }, { "address", "play.example.id" } };
         QVERIFY(!SharePack::validate(m));
+        // SPEC section 3 counts characters, not UTF-16 units.
+        const auto tree = QString::fromUcs4(U"\U0001F333");
+        QCOMPARE(tree.size(), 2);
+        QString error;
+        m["pohonServer"] = QJsonObject{ { "name", tree.repeated(64) }, { "address", "play.example.id" } };
+        QVERIFY2(SharePack::validate(m, &error), qPrintable(error));
+        m["pohonServer"] = QJsonObject{ { "name", tree.repeated(65) }, { "address", "play.example.id" } };
+        QVERIFY(!SharePack::validate(m, &error));
+        QVERIFY2(!error.contains("address"), qPrintable(error));
         m.remove("pohonServer");
 
         auto file = downloadable("mods/a.jar");
