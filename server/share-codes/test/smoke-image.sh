@@ -66,11 +66,39 @@ if grep --quiet --fixed-strings "$code" <<< "$(docker logs "$name" 2>&1)"; then
 fi
 echo "Made a backup and stopped cleanly"
 
-# The restore of README.md, into an emptied volume.
+# The restore of README.md.
+restore_script='cat > /data/restore.db &&
+   node -e "
+     const { Database } = require(\"node:sqlite\");
+     const copy = new Database(\"/data/restore.db\", { readOnly: true });
+     const pragma = name => Object.values(copy.prepare(\"PRAGMA \" + name).get())[0];
+     if (pragma(\"quick_check(1)\") !== \"ok\" || pragma(\"user_version\") === 0 ||
+         pragma(\"page_count\") * pragma(\"page_size\") !== require(\"node:fs\").statSync(\"/data/restore.db\").size)
+       throw new Error(\"The backup is empty or damaged. Nothing was replaced.\");
+   " &&
+   rm -f /data/share-codes.db-wal /data/share-codes.db-shm && mv /data/restore.db /data/share-codes.db'
+
+restore() {
+  docker run --rm --interactive "${hardening[@]}" "$image" sh -c "$restore_script"
+}
+
+# An empty or cut-off backup is refused and the database stays.
+size=$(stat --format %s "$work/backup.db")
+for length in 0 $((size - 100)); do
+  if head --bytes "$length" "$work/backup.db" | restore; then
+    echo "Restored a backup of $length bytes out of $size" >&2
+    exit 1
+  fi
+done
+docker start "$name" > /dev/null
+wait_healthy
+read_code
+docker stop "$name" > /dev/null
+echo "Kept the database when the backup was empty or cut off"
+
+# The good backup, into an emptied volume.
 docker run --rm "${hardening[@]}" "$image" sh -c 'rm /data/*'
-docker run --rm --interactive "${hardening[@]}" "$image" \
-  sh -c 'cat > /data/restore.db && rm -f /data/share-codes.db-wal /data/share-codes.db-shm && mv /data/restore.db /data/share-codes.db' \
-  < "$work/backup.db"
+restore < "$work/backup.db"
 docker start "$name" > /dev/null
 wait_healthy
 read_code

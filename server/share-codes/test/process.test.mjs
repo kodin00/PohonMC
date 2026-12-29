@@ -3,10 +3,10 @@
 // The programs of the image as child processes: server.mjs, backup.mjs and healthcheck.mjs.
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, copyFileSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { databasePath } from '../store.mjs';
@@ -134,6 +134,35 @@ test('backup while the service writes, then restore', async t => {
         method: 'DELETE', headers: { Authorization: `Bearer ${SERVICE_TOKEN}`, 'X-Share-Write-Secret': before.writeSecret },
     });
     assert.equal(deleted.status, 204);
+    await stop(second.child, 'SIGTERM');
+});
+
+// Takes the restore command out of README.md and runs it on a directory instead of the volume.
+test('the documented restore refuses an empty or cut-off backup and keeps the database', { skip: process.platform === 'win32' }, async t => {
+    const dataDir = temporaryDirectory(t);
+    const { child, base } = await start(t, dataDir);
+    const kept = await create(base, '?kind=server', { Authorization: `Bearer ${SERVICE_TOKEN}` });
+    const file = join(temporaryDirectory(t), 'backup.db');
+    assert.equal(await backup(t, dataDir, file), 0);
+    await stop(child, 'SIGTERM');
+
+    const [, command] = /sh -c \\\n  '(cat > \/data\/restore\.db[^']*)'/.exec(readFileSync(new URL('README.md', root), 'utf8'));
+    assert.ok(readFileSync(new URL('test/smoke-image.sh', root), 'utf8').includes(command), 'smoke-image.sh runs another restore');
+    const restore = input => spawnSync('sh', ['-c', command.replaceAll('/data/', `${dataDir}/`)], {
+        input, env: { PATH: `${dirname(process.execPath)}:${process.env.PATH}` },
+    }).status;
+
+    const whole = readFileSync(file);
+    const database = readFileSync(databasePath(dataDir));
+    // Nothing, only the start, a page short and a few bytes short.
+    for (const length of [0, 50, whole.length / 2, whole.length - 4096, whole.length - 100, whole.length - 1]) {
+        assert.notEqual(restore(whole.subarray(0, length)), 0, `restored ${length} of ${whole.length} bytes`);
+        assert.deepEqual(readFileSync(databasePath(dataDir)), database);
+    }
+
+    assert.equal(restore(whole), 0);
+    const second = await start(t, dataDir);
+    assert.equal(await read(second.base, kept.code), fixture('v2-full'));
     await stop(second.child, 'SIGTERM');
 });
 
