@@ -21,8 +21,11 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <cstddef>
+#include <cstring>
 #include <functional>
 #include <memory>
+#include <new>
 
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
@@ -39,6 +42,7 @@ class UpdateTask : public InstanceCreationTask {
 
     using InstanceCreationTask::emitAborted;
     using InstanceCreationTask::emitFailed;
+    using InstanceCreationTask::m_shouldDeleteSaves;
     using InstanceCreationTask::scheduleToDelete;
     using InstanceCreationTask::setOverride;
 
@@ -130,6 +134,18 @@ class InstanceCreationTaskTest : public QObject {
 
         QCOMPARE(aborted.count(), 1);
         QVERIFY(!created);
+    }
+
+    void asksAboutSavesFirst()
+    {
+        // Memory that was used before, so that a member without an initial value is noticed
+        alignas(UpdateTask) std::byte storage[sizeof(UpdateTask)];
+        std::memset(storage, 1, sizeof(storage));
+        auto* task = new (storage) UpdateTask;
+        const auto answer = task->m_shouldDeleteSaves;
+        task->~UpdateTask();
+
+        QCOMPARE(answer, ShouldDeleteSaves::NotAsked);
     }
 
     void failureReportedByCreationIsNotReportedAgain()

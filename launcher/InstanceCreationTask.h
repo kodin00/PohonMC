@@ -44,7 +44,7 @@ class InstanceCreationTask : public InstanceTask {
     bool m_abort = false;
 
     QStringList m_filesToRemove;
-    ShouldDeleteSaves m_shouldDeleteSaves;
+    ShouldDeleteSaves m_shouldDeleteSaves = ShouldDeleteSaves::NotAsked;
 
    private:
     QString m_error_message;
