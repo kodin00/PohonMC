@@ -200,8 +200,9 @@ check-platform:
 	  echo "error: cannot build for '$(TARGET_PLATFORM)' on a $(HOST_PLATFORM) host - cross-compiling is not supported" >&2; exit 1; fi
 
 # Real file target: configure runs until it has generated the build files once.
-# (CMakeCache.txt will not do: CMake writes it even when configure fails.)
-$(BUILD_DIR)/build.ninja: | check-platform
+# (CMakeCache.txt will not do: CMake writes it even when configure fails. cmake_install.cmake is
+# written by every generator, so a directory configured by hand with another one still builds.)
+$(BUILD_DIR)/cmake_install.cmake: | check-platform
 	@if [ ! -e libraries/libnbtplusplus/CMakeLists.txt ]; then \
 	  echo "Initialising git submodules..."; git submodule update --init || exit 1; fi
 	$(CONFIGURE_CMD)
@@ -211,7 +212,7 @@ configure: check-platform
 	  echo "Initialising git submodules..."; git submodule update --init || exit 1; fi
 	$(CONFIGURE_CMD)
 
-build: check-platform $(BUILD_DIR)/build.ninja
+build: check-platform $(BUILD_DIR)/cmake_install.cmake
 	cmake --build $(BUILD_DIR) --config $(CONFIG) $(JOBS_FLAG)
 
 run: build
