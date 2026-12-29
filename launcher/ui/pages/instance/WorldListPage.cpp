@@ -191,11 +191,14 @@ void WorldListPage::on_actionRemove_triggered()
     if (!proxiedIndex.isValid())
         return;
 
+    // The list can be reloaded while the dialog is open, so the row must not be used afterwards.
+    const World world = m_worlds->allWorlds().at(proxiedIndex.row());
+
     auto result = CustomMessageBox::selectable(this, tr("Confirm Deletion"),
                                                tr("You are about to delete \"%1\".\n"
                                                   "The world may be gone forever (A LONG TIME).\n\n"
                                                   "Are you sure?")
-                                                   .arg(m_worlds->allWorlds().at(proxiedIndex.row()).name()),
+                                                   .arg(world.name()),
                                                QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
                       ->exec();
 
@@ -203,7 +206,9 @@ void WorldListPage::on_actionRemove_triggered()
         return;
     }
     m_worlds->stopWatching();
-    m_worlds->deleteWorld(proxiedIndex.row());
+    if (!m_worlds->deleteWorldInFolder(world.folderName())) {
+        qWarning() << "Could not delete the world in folder" << world.folderName();
+    }
     m_worlds->startWatching();
 }
 

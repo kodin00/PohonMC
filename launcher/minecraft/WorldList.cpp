@@ -140,6 +140,15 @@ bool WorldList::deleteWorld(int index)
     return false;
 }
 
+bool WorldList::deleteWorldInFolder(const QString& folderName)
+{
+    for (int i = 0; i < m_worlds.size(); i++) {
+        if (m_worlds.at(i).folderName() == folderName)
+            return deleteWorld(i);
+    }
+    return false;
+}
+
 bool WorldList::deleteWorlds(int first, int last)
 {
     for (int i = first; i <= last; i++) {

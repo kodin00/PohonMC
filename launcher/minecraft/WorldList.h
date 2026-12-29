@@ -53,6 +53,9 @@ class WorldList : public QAbstractListModel {
     /// Deletes the mod at the given index.
     virtual bool deleteWorld(int index);
 
+    /// Deletes the world in the given folder. Unlike an index, the name stays correct when the list is reloaded.
+    bool deleteWorldInFolder(const QString& folderName);
+
     /// Removes the world icon, if any
     virtual bool resetIcon(int index);
 

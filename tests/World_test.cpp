@@ -82,6 +82,27 @@ class WorldTest : public QObject {
 #endif
     }
 
+    void test_deleteWorldInFolderAfterRowsShifted()
+    {
+        QTemporaryDir saves;
+        createWorld(saves.filePath("B"), "Bravo");
+        WorldList list(saves.path(), nullptr);
+        QVERIFY(list.update());
+        QCOMPARE(list.size(), size_t(1));
+
+        // A world that sorts before the chosen one appears while the user is still deciding.
+        createWorld(saves.filePath("A"), "Alpha");
+        QVERIFY(list.update());
+        QCOMPARE(list.allWorlds().at(0).folderName(), QString("A"));
+
+        QVERIFY(list.deleteWorldInFolder("B"));
+        QCOMPARE(list.size(), size_t(1));
+        QCOMPARE(entries(saves.path()), QStringList{ "A" });
+
+        QVERIFY(!list.deleteWorldInFolder("B"));
+        QCOMPARE(entries(saves.path()), QStringList{ "A" });
+    }
+
     void test_sizeIsCalculated()
     {
         QTemporaryDir saves;
