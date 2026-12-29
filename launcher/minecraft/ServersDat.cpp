@@ -41,6 +41,7 @@
 #include <io/stream_writer.h>
 #include <tag_compound.h>
 #include <tag_list.h>
+#include <tag_primitive.h>
 #include <tag_string.h>
 #include <QFileInfo>
 #include <sstream>
@@ -73,6 +74,32 @@ std::unique_ptr<nbt::tag_compound> ServersDat::readForEditing(const QString& fil
         return serverList;
     const QFileInfo file(filename);
     return !file.exists() || file.size() == 0 ? std::make_unique<nbt::tag_compound>() : nullptr;
+}
+
+std::optional<QList<ServersDat::Entry>> ServersDat::entries(const nbt::tag_compound& serverList)
+{
+    QList<Entry> out;
+    if (!serverList.has_key("servers"))
+        return out;
+    try {
+        for (const auto& value : serverList.at("servers").as<nbt::tag_list>()) {
+            const auto& server = value.as<nbt::tag_compound>();
+            const auto text = [&server](const char* key) {
+                return server.has_key(key, nbt::tag_type::String) ? QString::fromStdString(server.at(key).as<nbt::tag_string>().get())
+                                                                  : QString();
+            };
+            Entry entry;
+            entry.name = text("name");
+            entry.address = text("ip");
+            entry.icon = QByteArray::fromBase64(text("icon").toUtf8());
+            if (server.has_key("acceptTextures", nbt::tag_type::Byte))
+                entry.acceptTextures = server.at("acceptTextures").as<nbt::tag_byte>().get() != 0;
+            out.append(entry);
+        }
+        return out;
+    } catch (...) {
+        return std::nullopt;
+    }
 }
 
 bool ServersDat::write(const QString& filename, nbt::tag_compound* serverList)

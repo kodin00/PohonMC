@@ -67,26 +67,10 @@ struct Server {
         m_name = name;
         m_address = address;
     }
-    Server(nbt::tag_compound& server)
+    Server(const ServersDat::Entry& entry) : m_name(entry.name), m_address(entry.address), m_icon(entry.icon)
     {
-        std::string addressStr(server["ip"]);
-        m_address = QString::fromUtf8(addressStr.c_str());
-
-        std::string nameStr(server["name"]);
-        m_name = QString::fromUtf8(nameStr.c_str());
-
-        if (server["icon"]) {
-            std::string base64str(server["icon"]);
-            m_icon = QByteArray::fromBase64(base64str.c_str());
-        }
-
-        if (server.has_key("acceptTextures", nbt::tag_type::Byte)) {
-            bool value = server["acceptTextures"].as<nbt::tag_byte>().get();
-            if (value) {
-                m_acceptsTextures = AcceptsTextures::ALWAYS;
-            } else {
-                m_acceptsTextures = AcceptsTextures::NEVER;
-            }
+        if (entry.acceptTextures) {
+            m_acceptsTextures = *entry.acceptTextures ? AcceptsTextures::ALWAYS : AcceptsTextures::NEVER;
         }
     }
 
@@ -368,18 +352,16 @@ class ServersModel : public QAbstractListModel {
         beginResetModel();
         QList<Server> servers;
         auto serversDat = ServersDat::readForEditing(serversPath());
-        if (!serversDat) {
-            qWarning() << "Could not read the server list, so it cannot be edited:" << serversPath();
-        } else if (serversDat->has_key("servers")) {
-            auto& serversList = serversDat->at("servers").as<nbt::tag_list>();
-            for (auto iter = serversList.begin(); iter != serversList.end(); iter++) {
-                auto& serverTag = (*iter).as<nbt::tag_compound>();
-                Server s(serverTag);
-                servers.append(s);
+        const auto entries = serversDat ? ServersDat::entries(*serversDat) : std::nullopt;
+        if (entries) {
+            for (const auto& entry : *entries) {
+                servers.append(Server(entry));
             }
+        } else {
+            qWarning() << "Could not read the server list, so it cannot be edited:" << serversPath();
         }
         m_servers.swap(servers);
-        m_loaded = serversDat != nullptr;
+        m_loaded = entries.has_value();
         endResetModel();
     }
 

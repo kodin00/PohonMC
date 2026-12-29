@@ -2,6 +2,7 @@
 #include "modplatform/share/SharePack.h"
 #include <tag_compound.h>
 #include <tag_list.h>
+#include <tag_primitive.h>
 #include <tag_string.h>
 #include <QDir>
 #include <QJsonArray>
@@ -520,6 +521,51 @@ class SharePackTest : public QObject {
 
         QVERIFY(QFile::resize(path, QFileInfo(path).size() / 2));
         QVERIFY(!ServersDat::readForEditing(path));
+    }
+    void incompleteServerListIsReadable()
+    {
+        nbt::tag_compound root;
+        auto servers = ServersDat::entries(root);
+        QVERIFY(servers);
+        QVERIFY(servers->isEmpty());
+
+        nbt::tag_compound onlyAddress;
+        onlyAddress.insert("ip", "play.example.id");
+        nbt::tag_compound onlyName;
+        onlyName.insert("name", "Example Server");
+        onlyName.insert("ip", nbt::tag_int(1));
+        nbt::tag_compound full;
+        full.insert("name", "Full");
+        full.insert("ip", "full.example.id");
+        full.insert("icon", "aWNvbg==");
+        full.insert("acceptTextures", nbt::tag_byte(0));
+        nbt::tag_list list;
+        list.push_back(std::move(onlyAddress));
+        list.push_back(std::move(onlyName));
+        list.push_back(std::move(full));
+        root.insert("servers", nbt::value(std::move(list)));
+        servers = ServersDat::entries(root);
+        QVERIFY(servers);
+        QCOMPARE(servers->size(), 3);
+        QCOMPARE(servers->at(0).name, QString());
+        QCOMPARE(servers->at(0).address, QString("play.example.id"));
+        QVERIFY(!servers->at(0).acceptTextures);
+        QCOMPARE(servers->at(1).name, QString("Example Server"));
+        QCOMPARE(servers->at(1).address, QString());
+        QCOMPARE(servers->at(2).name, QString("Full"));
+        QCOMPARE(servers->at(2).address, QString("full.example.id"));
+        QCOMPARE(servers->at(2).icon, QByteArray("icon"));
+        QCOMPARE(servers->at(2).acceptTextures, std::optional<bool>(false));
+
+        // A `servers` value of another kind must not be taken for an empty list, or an edit would replace it.
+        nbt::tag_compound notAList;
+        notAList.insert("servers", "text");
+        QVERIFY(!ServersDat::entries(notAList));
+        nbt::tag_list texts;
+        texts.push_back("text");
+        nbt::tag_compound notServers;
+        notServers.insert("servers", nbt::value(std::move(texts)));
+        QVERIFY(!ServersDat::entries(notServers));
     }
 };
 QTEST_GUILESS_MAIN(SharePackTest)
