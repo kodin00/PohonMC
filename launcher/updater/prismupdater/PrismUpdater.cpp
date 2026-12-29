@@ -1221,8 +1221,11 @@ void PrismUpdaterApp::downloadReleasePage(const QString& api_url, int page)
     download->addHeaderProxy(std::move(github_api_headers));
 
     connect(download.get(), &Net::Download::succeeded, this, [this, response, per_page, api_url, page]() {
-        int num_found = parseReleasePage(response);
-        if (!(num_found < per_page)) {  // there may be more, fetch next page
+        auto num_found = parseReleasePage(response);
+        if (!num_found) {
+            return;  // the updater is already exiting with an error
+        }
+        if (!(*num_found < per_page)) {  // there may be more, fetch next page
             downloadReleasePage(api_url, page + 1);
         } else {
             run();
@@ -1240,7 +1243,7 @@ void PrismUpdaterApp::downloadReleasePage(const QString& api_url, int page)
     QMetaObject::invokeMethod(download.get(), &Task::start, Qt::QueuedConnection);
 }
 
-int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
+std::optional<int> PrismUpdaterApp::parseReleasePage(const QByteArray* response)
 {
     if (response->isEmpty())  // empty page
         return 0;
@@ -1283,6 +1286,7 @@ int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
         auto err_msg =
             QString("Failed to parse releases from github: %1\n%2").arg(e.what()).arg(QString::fromStdString(response->toStdString()));
         fail(err_msg);
+        return std::nullopt;
     }
     return num_releases;
 }

@@ -63,7 +63,8 @@ class PrismUpdaterApp : public QApplication {
     bool loadPrismVersionFromExe(const QString& exe_path);
 
     void downloadReleasePage(const QString& api_url, int page);
-    int parseReleasePage(const QByteArray* response);
+    /// Returns the number of releases on the page, or nothing after it reported that the page could not be parsed.
+    std::optional<int> parseReleasePage(const QByteArray* response);
 
     bool needUpdate(const GitHubRelease& release);
 
