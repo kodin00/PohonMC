@@ -101,8 +101,40 @@ class XmlLogParseTest : public QObject {
         QCOMPARE(levels, entry_levels);
     }
 
+    void invalidXmlDoesNotStopTheLog()
+    {
+        LogParser parser;
+        QStringList messages;
+        QStringList plain;
+        const auto bad = event("logger=\"a\"", "\x1b[32mbanner");
+        for (const auto& line : { event("logger=\"a\"", "one"), bad, event("logger=\"a\"", "two"), event("logger=\"a\"", "three") }) {
+            parser.appendLine(line);
+            collect(parser, messages, plain);
+        }
+        QCOMPARE(messages, QStringList({ "one", "two", "three" }));
+        QCOMPARE(plain, QStringList(bad));
+    }
+
    private:
     LogParser m_parser;
+
+    static QString event(const QString& attributes, const QString& message)
+    {
+        return QString(
+                   "<log4j:Event %1 timestamp=\"1745005148589\" level=\"INFO\" thread=\"main\">"
+                   "<log4j:Message><![CDATA[%2]]></log4j:Message></log4j:Event>")
+            .arg(attributes, message);
+    }
+
+    static void collect(LogParser& parser, QStringList& messages, QStringList& plain)
+    {
+        for (const auto& item : parser.parseAvailable()) {
+            if (auto entry = std::get_if<LogParser::LogEntry>(&item))
+                messages << entry->message;
+            else if (auto text = std::get_if<LogParser::PlainText>(&item))
+                plain << text->message;
+        }
+    }
 
     QList<std::pair<MessageLevel, QString>> parseLines(const QStringList& lines)
     {

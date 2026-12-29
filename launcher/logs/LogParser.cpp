@@ -148,6 +148,12 @@ std::optional<LogParser::ParsedItem> LogParser::parseNext()
         return parseLog4J();
     } else {
         if (isPotentialLog4JStart(m_buffer)) {
+            // more lines only help an unfinished event, any other error would hold back the rest of the log
+            if (m_parser.hasError() && m_parser.error() != QXmlStreamReader::PrematureEndOfDocumentError) {
+                auto text = QString(m_buffer);
+                m_buffer.clear();
+                return LogParser::PlainText{ text };
+            }
             m_partialData = QString(m_buffer);
             return LogParser::Partial{ QString(m_buffer) };
         }
