@@ -66,6 +66,32 @@ class PackwizTest : public QObject {
         Modrinth::loadIndexedPack(pack, json);
         QVERIFY(pack.serverRequirementDeclaration.isEmpty());
     }
+    void updateRenamesMetadataThatDiffersInCase()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir dir(temp.path());
+        ModPlatform::IndexedPack pack{};
+        pack.addonId = "project";
+        pack.slug = "PohonCaseTest";
+        pack.name = "Old";
+        ModPlatform::IndexedVersion version{};
+        version.fileName = "example.jar";
+        version.fileId = "version";
+        auto metadata = Packwiz::V1::createModFormat(dir, pack, version);
+        Packwiz::V1::updateModIndex(dir, metadata);
+        QCOMPARE(dir.entryList(QDir::Files), QStringList{ "PohonCaseTest.pw.toml" });
+        if (dir.exists("pohoncasetest.pw.toml"))
+            QSKIP("The file system ignores letter case");
+
+        metadata.slug = "pohoncasetest";
+        metadata.name = "New";
+        Packwiz::V1::updateModIndex(dir, metadata);
+        const bool strayFile = QFile::remove(QDir::current().filePath("pohoncasetest.pw.toml"));
+        QCOMPARE(dir.entryList(QDir::Files), QStringList{ "pohoncasetest.pw.toml" });
+        QCOMPARE(Packwiz::V1::getIndexForMod(dir, "pohoncasetest").name, QString("New"));
+        QVERIFY(!strayFile);
+    }
     // Files taken from https://github.com/packwiz/packwiz-example-pack
     void loadFromFile_Modrinth()
     {
