@@ -103,6 +103,10 @@ async function loadDownloads() {
     }
   } catch {
     status.textContent = 'Could not load installer downloads. Please try again later.';
+    const releases = document.createElement('a');
+    releases.href = `https://github.com/${repository}/releases`;
+    releases.textContent = 'Browse releases on GitHub';
+    status.append(' ', releases);
   }
   renderDownloads(releaseAssets, developmentAssets);
 }
