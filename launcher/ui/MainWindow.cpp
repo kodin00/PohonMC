@@ -1335,10 +1335,6 @@ void MainWindow::refreshInstances()
 void MainWindow::checkForUpdates()
 {
     if (APPLICATION->updaterEnabled()) {
-        // Installing an update quits without closing the windows, so nothing would save the open editor afterwards.
-        if (m_instanceEditor && !m_instanceEditor->saveAll()) {
-            return;
-        }
         APPLICATION->triggerUpdateCheck();
     } else {
         qWarning() << "Updater not set up. Cannot check for updates.";

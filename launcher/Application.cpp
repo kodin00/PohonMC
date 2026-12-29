@@ -102,6 +102,7 @@
 #include <QLockFile>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
+#include <QPointer>
 #include <QPushButton>
 #include <QStringList>
 #include <QStringLiteral>
@@ -2220,6 +2221,20 @@ QString Application::resolveLegacyDataPath(const QString& defaultDataPath, QStri
 void Application::triggerUpdateCheck()
 {
     if (m_updater) {
+        // Installing an update quits without closing the windows, so nothing would save the open instance pages afterwards.
+        QList<QPointer<InstanceWindow>> windows;
+        {
+            QMutexLocker locker(&m_instanceExtrasMutex);
+            for (const auto& [id, extras] : m_instanceExtras) {
+                windows.append(extras.window);
+            }
+        }
+        for (const auto& window : windows) {
+            if (window && !window->saveAll()) {
+                return;
+            }
+        }
+
         qDebug() << "Checking for updates.";
         m_updater->setBetaAllowed(false);  // There are no other channels than stable
         m_updater->checkForUpdates();
