@@ -176,6 +176,8 @@ Filter sameLayoutDataFilter(const QStringList& configFiles)
     filters.append(startsWith("java/"));
     filters.append(startsWith("catpacks/"));
     filters.append(startsWith("iconthemes/"));
+    // The launcher does not download these on its own, and the copied settings name the language in use.
+    filters.append(startsWith("translations/"));
     filters.append(regexp(QRegularExpression("^[^/]+_nomigrate\\.txt$")));
     return any(std::move(filters));
 }
