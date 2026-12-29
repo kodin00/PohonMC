@@ -548,9 +548,10 @@ bool AccountList::saveList()
     }
 
     // Never overwrite accounts that could not be read. They may still be recoverable by hand.
+    QString brokenPath;
     if (m_listFileUnreadable && QFile::exists(m_listFilePath)) {
         const QString folder = finfo.absolutePath();
-        const QString brokenPath = FS::PathCombine(folder, FS::DirNameFromString(finfo.fileName() + ".broken", folder));
+        brokenPath = FS::PathCombine(folder, FS::DirNameFromString(finfo.fileName() + ".broken", folder));
         if (!QFile::rename(m_listFilePath, brokenPath)) {
             qCritical() << "Not saving accounts because the unreadable account list" << m_listFilePath << "could not be moved to"
                         << brokenPath;
@@ -560,6 +561,13 @@ bool AccountList::saveList()
         qWarning() << "The unreadable account list was moved to" << brokenPath;
     }
     m_listFileUnreadable = false;
+
+    // Without this, the next start would find no list at all, not even the accounts that can be read.
+    const auto restoreUnreadableList = [this, &brokenPath] {
+        if (!brokenPath.isEmpty() && QFile::rename(brokenPath, m_listFilePath)) {
+            m_listFileUnreadable = true;
+        }
+    };
 
     qDebug() << "Writing account list to" << m_listFilePath;
 
@@ -594,6 +602,7 @@ bool AccountList::saveList()
     // TODO: We should probably report this error to the user.
     if (!file.open(QIODevice::WriteOnly)) {
         qCritical() << QString("Failed to save the account list file %1 (%2).").arg(m_listFilePath).arg(file.errorString()).toUtf8();
+        restoreUnreadableList();
         return false;
     }
 
@@ -605,6 +614,7 @@ bool AccountList::saveList()
         return true;
     } else {
         qDebug() << "Failed to save accounts to" << m_listFilePath << "error:" << file.errorString();
+        restoreUnreadableList();
         return false;
     }
 }

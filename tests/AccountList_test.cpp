@@ -19,6 +19,11 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#ifdef Q_OS_LINUX
+#include <sys/resource.h>
+#include <csignal>
+#endif
+
 #include <FileSystem.h>
 #include <minecraft/auth/AccountList.h>
 
@@ -73,6 +78,41 @@ class AccountListTest : public QObject {
         AccountList reloaded;
         reloaded.setListFilePath(path, true);
         QVERIFY(reloaded.loadList());
+    }
+
+    void test_failedSaveKeepsTheList()
+    {
+#ifndef Q_OS_LINUX
+        QSKIP("Needs a limit for the size of written files");
+#else
+        const QByteArray contents = R"({"formatVersion": 3, "accounts": [{"type": "Offline"}, {"type": "Future"}]})";
+        QTemporaryDir dir;
+        const auto path = dir.filePath("accounts.json");
+        FS::write(path, contents);
+
+        AccountList list;
+        list.setListFilePath(path, true);
+        QVERIFY(list.loadList());
+
+        // Every write fails now, like on a full disk.
+        rlimit oldLimit{};
+        QCOMPARE(getrlimit(RLIMIT_FSIZE, &oldLimit), 0);
+        auto* const oldHandler = signal(SIGXFSZ, SIG_IGN);
+        auto noWrites = oldLimit;
+        noWrites.rlim_cur = 0;
+        QCOMPARE(setrlimit(RLIMIT_FSIZE, &noWrites), 0);
+        const bool saved = list.saveList();
+        setrlimit(RLIMIT_FSIZE, &oldLimit);
+        signal(SIGXFSZ, oldHandler);
+
+        QVERIFY(!saved);
+        QCOMPARE(files(dir), QStringList{ "accounts.json" });
+        QCOMPARE(FS::read(path), contents);
+
+        // The next save that works still keeps the original.
+        QVERIFY(list.saveList());
+        QCOMPARE(FS::read(dir.filePath("accounts.json.broken")), contents);
+#endif
     }
 
     void test_skippedAccountsArePreserved_data()
