@@ -20,6 +20,7 @@
 #include <QDir>
 #include <QFuture>
 #include <QFutureWatcher>
+#include <QPromise>
 #include "archive/ArchiveReader.h"
 #include "tasks/Task.h"
 
@@ -39,7 +40,7 @@ class ExtractZipTask : public Task {
     virtual void executeTask() override;
     bool abort() override;
 
-    ZipResult extractZip();
+    ZipResult extractZip(const QPromise<ZipResult>& promise);
     void finish();
 
    private:
