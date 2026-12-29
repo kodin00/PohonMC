@@ -120,6 +120,18 @@ test('POST body checks: 415, 413, 400, 422', async t => {
     assert.deepEqual(storedRows(context.dataDir), []);
 });
 
+// It is not JSON, and strict readers such as Go's refuse the stored manifest.
+test('a manifest which starts with a byte order mark is refused', async t => {
+    const context = testContext(t);
+    const marked = Buffer.from(`\ufeff${fixture('v2-full')}`);
+    assert.equal((await send(context, 'POST', '', { body: marked })).status, 400);
+    assert.deepEqual(storedRows(context.dataDir), []);
+
+    const { code, writeSecret } = await createServer(context);
+    assert.equal((await put(context, code, writeSecret, marked)).status, 400);
+    assert.equal(await (await send(context, 'GET', `/${code}`)).text(), fixture('v2-full'));
+});
+
 test('POST accepts v1 and v2 manifests', async t => {
     const context = testContext(t);
     for (const name of ['v1-basic', 'v2-full', 'v2-quilt'])

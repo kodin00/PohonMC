@@ -106,7 +106,8 @@ async function readManifest(request, client = null, uploads = null) {
         body = result.body;
         if (!isSimple(body))
             return { error: json({ error: 'Invalid PohonMC share manifest: too many nested values.' }, 422) };
-        manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+        // A byte order mark stays in the text, so it is refused: the stored bytes have to be JSON for every reader.
+        manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body));
     } catch {
         return { error: json({ error: 'The request body must be valid UTF-8 JSON.' }, 400) };
     }

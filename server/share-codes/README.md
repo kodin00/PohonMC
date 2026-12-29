@@ -10,7 +10,7 @@ A small Node service that stores share manifests behind short codes. It runs as 
 | `PUT /api/v1/share-codes/{code}` with a manifest | service token and `X-Share-Write-Secret` | `200 { code, expiresAt: null }`. `404` for unknown and snapshot codes, `403` for a wrong secret. |
 | `DELETE /api/v1/share-codes/{code}` | service token and `X-Share-Write-Secret` | `204`, also when the code is already gone. `403` for a wrong secret, `404` for a snapshot code (snapshots expire by themselves). |
 
-Other methods on a path answer `405` with `Allow` (`POST` on the collection, `GET, PUT, DELETE` on a code). A missing or wrong service token on a route that needs one is `401`. A manifest that fails validation is `422` with a short reason; other errors are `400` (not JSON), `413` (over 4 MiB), `415` (not `application/json`), `429` (rate limited, with `Retry-After`) and `503`. All errors are `{ "error": "<text>" }`.
+Other methods on a path answer `405` with `Allow` (`POST` on the collection, `GET, PUT, DELETE` on a code). A missing or wrong service token on a route that needs one is `401`. A manifest that fails validation is `422` with a short reason; other errors are `400` (not JSON, which includes a body starting with a byte order mark), `413` (over 4 MiB), `415` (not `application/json`), `429` (rate limited, with `Retry-After`) and `503`. All errors are `{ "error": "<text>" }`.
 
 Requests with a valid service token skip the rate limit (30 per 60 s per client and method) and the daily quota (64 MiB of new snapshots per client); all others keep them.
 
