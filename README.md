@@ -56,6 +56,8 @@ Pasang dulu dependensi yang tercantum di [petunjuk build](https://prismlauncher.
 
 Platform dideteksi otomatis dari sistem yang dipakai. Kamu bisa menggantinya dengan `PLATFORM=macos|linux|windows` atau menuliskannya langsung setelah target, misalnya `make build macos`. Jenis build diatur dengan `CONFIG=Debug|Release`, dengan `Debug` sebagai bawaan. Makefile ini menjalankan preset CMake di `CMakePresets.json`, dan semua hasil build disimpan di `build/`.
 
+Mau ikut mengembangkan? Dokumentasi pengembang (dalam bahasa Inggris), termasuk cara menguji, mengonfigurasi, dan merilis, ada di [`dev-docs/`](dev-docs/).
+
 ## Bagian berikut berasal dari README asli Prism Launcher
 
 ### Kebijakan fork, redistribusi, dan build kustom
