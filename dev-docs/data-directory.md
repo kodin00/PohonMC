@@ -29,8 +29,8 @@ Do not choose a directory in the temporary folder of the system, such as `/tmp`.
 | 3 | A folder `UserData` in the root of the installation. Not on macOS. | Portable user data path |
 | 4 | A file `portable.txt` in the root of the installation. The root itself is the data directory. Not on macOS. | Portable data path |
 | 5 | In a Snap: `SNAP_USER_COMMON`. | Persistent data path |
-| 6 | An ElyPrismLauncher directory which the user did not want to copy. | Existing ElyPrismLauncher data path |
-| 7 | The usual place of the system for application data, in the folder `PohonMCLauncher`. | Persistent data path |
+| 6 | An ElyPrismLauncher directory which was not copied, because the user declined, closed the question, or the copy failed. | Existing ElyPrismLauncher data path, with the reason in brackets |
+| 7 | The usual place of the system for application data, in the folder `PohonMCLauncher`. | Persistent data path. In the run which has made the copy, "(copied from ElyPrismLauncher)" follows. |
 
 The usual place on Linux is `~/.local/share/PohonMCLauncher`. The code takes it from `QStandardPaths::AppDataLocation`.
 
@@ -140,12 +140,13 @@ flowchart TD
     D -- copied --> own
     D -- start empty --> own
     D -- keep sharing --> old
+    D -- closed without an answer --> old
     D -- copy failed --> old
 ```
 
 - The copy goes to `<directory>.migration-partial` first and is renamed at the end. A crash in the middle therefore does not leave half a data directory.
 - A lock file, `<directory>.migration.lock`, stops a second launcher from asking at the same time.
-- After a failed copy the launcher uses the old directory and asks again at the next start.
+- After a failed copy or a closed question the launcher uses the old directory and asks again at the next start.
 - The marker for "declined" is in the old directory, because the own directory does not exist in that case.
 - "Start empty" is only offered to users who have not used PohonMC in the old directory yet.
 
