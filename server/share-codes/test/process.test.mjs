@@ -158,7 +158,7 @@ test('backup while the service writes, then restore', async t => {
 });
 
 // Takes the restore command out of README.md and runs it on a directory instead of the volume.
-test('the documented restore refuses an empty or cut-off backup and keeps the database', { skip: process.platform === 'win32' }, async t => {
+test('the documented restore refuses a backup which the service cannot use and keeps the database', { skip: process.platform === 'win32' }, async t => {
     const dataDir = temporaryDirectory(t);
     const { child, base } = await start(t, dataDir);
     const kept = await create(base, '?kind=server', { Authorization: `Bearer ${SERVICE_TOKEN}` });
@@ -177,6 +177,16 @@ test('the documented restore refuses an empty or cut-off backup and keeps the da
     // Nothing, only the start, a page short and a few bytes short.
     for (const length of [0, 50, whole.length / 2, whole.length - 4096, whole.length - 100, whole.length - 1]) {
         assert.notEqual(restore(whole.subarray(0, length)), 0, `restored ${length} of ${whole.length} bytes`);
+        assert.deepEqual(readFileSync(databasePath(dataDir)), database);
+    }
+    // A backup of a newer version of the service, and an intact database of something else.
+    for (const change of ['PRAGMA user_version = 2', 'DROP TABLE shares']) {
+        const other = join(temporaryDirectory(t), 'other.db');
+        copyFileSync(file, other);
+        const changed = new Database(other);
+        changed.exec(change);
+        changed.close();
+        assert.notEqual(restore(readFileSync(other)), 0, `restored after ${change}`);
         assert.deepEqual(readFileSync(databasePath(dataDir)), database);
     }
     // A backup is as large as the database, so a refused one must not stay in the volume.

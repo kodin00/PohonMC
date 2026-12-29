@@ -111,7 +111,7 @@ docker compose exec -T share-codes node backup.mjs > share-codes.db.new && mv sh
 
 `-T` matters: a terminal would damage the file. The backup is good only if the command succeeds, hence the `&&`. It holds every manifest and the hashes of the write secrets, so keep it private.
 
-To restore, stop the service, replace the database together with its write-ahead log, and start again. The file is checked first: when it is empty, cut off or damaged, the middle command fails and the database stays as it is, so do not take the restore as done. The next start deletes the refused file.
+To restore, stop the service, replace the database together with its write-ahead log, and start again. The file is checked first: when it is empty, cut off, damaged or not a database that this version of the service can open, the middle command fails and the database stays as it is, so do not take the restore as done. The next start deletes the refused file.
 
 ```sh
 docker compose stop share-codes
@@ -121,9 +121,10 @@ docker compose run --rm --no-deps -T share-codes sh -c \
      const { Database } = require(\"node:sqlite\");
      const copy = new Database(\"/data/backup-restore.db\", { readOnly: true });
      const pragma = name => Object.values(copy.prepare(\"PRAGMA \" + name).get())[0];
-     if (pragma(\"quick_check(1)\") !== \"ok\" || pragma(\"user_version\") === 0 ||
+     if (pragma(\"quick_check(1)\") !== \"ok\" || pragma(\"user_version\") !== 1 ||
          pragma(\"page_count\") * pragma(\"page_size\") !== require(\"node:fs\").statSync(\"/data/backup-restore.db\").size)
-       throw new Error(\"The backup is empty or damaged. Nothing was replaced.\");
+       throw new Error(\"The backup is empty, damaged or from another version. Nothing was replaced.\");
+     copy.prepare(\"SELECT expires_at, secret_hash, manifest FROM shares LIMIT 1\").get();
    " &&
    rm -f /data/share-codes.db-wal /data/share-codes.db-shm && mv /data/backup-restore.db /data/share-codes.db' \
   < share-codes.db.backup

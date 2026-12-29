@@ -72,9 +72,10 @@ restore_script='cat > /data/backup-restore.db &&
      const { Database } = require(\"node:sqlite\");
      const copy = new Database(\"/data/backup-restore.db\", { readOnly: true });
      const pragma = name => Object.values(copy.prepare(\"PRAGMA \" + name).get())[0];
-     if (pragma(\"quick_check(1)\") !== \"ok\" || pragma(\"user_version\") === 0 ||
+     if (pragma(\"quick_check(1)\") !== \"ok\" || pragma(\"user_version\") !== 1 ||
          pragma(\"page_count\") * pragma(\"page_size\") !== require(\"node:fs\").statSync(\"/data/backup-restore.db\").size)
-       throw new Error(\"The backup is empty or damaged. Nothing was replaced.\");
+       throw new Error(\"The backup is empty, damaged or from another version. Nothing was replaced.\");
+     copy.prepare(\"SELECT expires_at, secret_hash, manifest FROM shares LIMIT 1\").get();
    " &&
    rm -f /data/share-codes.db-wal /data/share-codes.db-shm && mv /data/backup-restore.db /data/share-codes.db'
 
