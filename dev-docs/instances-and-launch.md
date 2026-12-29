@@ -46,7 +46,8 @@ sequenceDiagram
     alt success
         Child-->>Staging: succeeded
         Staging->>List: commitStagedInstance()
-        List-->>Staging: folder has its final place
+        Note over Staging,List: repeated for some seconds when it fails
+        Staging->>List: destroyStagingPath(), after success or the last failure
     else failed or aborted
         Child-->>Staging: failed or aborted
         Staging->>List: destroyStagingPath()
@@ -61,7 +62,12 @@ Because of this, a broken import leaves nothing in the user's list. The rules fo
 - The commit is repeated for some seconds when it fails. On Windows, a virus scanner may still hold the new files.
 - Leave out `session.lock` when you copy a world or an instance, as `InstanceCopyTask` and `World::install` do. On Windows this file cannot be read while the game has the world open, and one unreadable file fails the whole copy. The game creates it again.
 
-`InstanceCreationTask` (`launcher/InstanceCreationTask.h`) is the base class for modpacks. It has two functions to override. `createInstance()` builds the instance. `updateInstance()` is called first and looks for an installed version of the same pack which can be updated instead. An update is built in the staging folder too. The files of the old version are removed last, when everything else has succeeded, so an update which fails leaves the instance as it was. Keep that order.
+`InstanceCreationTask` (`launcher/InstanceCreationTask.h`) is the base class for modpacks. A subclass overrides `createInstance()`, which builds the instance. Two more functions are for packs which can be updated:
+
+- `updateInstance()` is called first and looks for an installed version of the same pack which can be updated instead.
+- `updateInstalledInstance()` is optional. It applies the changes of an update to the installed instance itself, such as the new version of the pack. It runs directly before the task reports success. Do not change the installed instance earlier, because the task can still fail or be aborted.
+
+An update is built in the staging folder too. The task removes the files of the old version when the new one is complete, so an update which fails or is aborted before that leaves the instance as it was. Keep that order. The commit comes afterwards. If it fails every time, the old files are already gone and `updateInstalledInstance()` has already run.
 
 ## Components
 
