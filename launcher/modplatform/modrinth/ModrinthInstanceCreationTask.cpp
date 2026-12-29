@@ -92,11 +92,9 @@ bool ModrinthCreationTask::updateInstance()
     QString oldIndexFolder(FS::PathCombine(oldInstDir.absolutePath(), "mrpack"));
 
     QString oldIndexPath(FS::PathCombine(oldIndexFolder, "modrinth.index.json"));
-    QFileInfo oldIndexFile(oldIndexPath);
-    if (oldIndexFile.exists()) {
-        std::vector<File> oldFiles;
-        parseManifest(oldIndexPath, oldFiles, false, false);
-
+    std::vector<File> oldFiles;
+    // Treat a damaged index like a missing one
+    if (QFileInfo::exists(oldIndexPath) && parseManifest(oldIndexPath, oldFiles, false, false)) {
         // Let's remove all duplicated, identical resources!
         auto filesIterator = m_files.begin();
     begin:
