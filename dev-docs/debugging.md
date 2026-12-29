@@ -67,15 +67,15 @@ The rules are in a file `qtlogging.ini`, in the group `[Rules]`. The launcher us
 2. the folder for application data of the user, if the data directory is the usual one,
 3. the file which is installed with the program.
 
-The installed file is `launcher/qtlogging.ini` in the repository. It turns some categories off completely, among them `launcher.task`. **So the messages about wrong use of tasks are not in the log of an installed launcher.** Without any of the three files, as in a build directory, the defaults of Qt apply and these messages do appear.
+The installed file is `launcher/qtlogging.ini` in the repository. It turns off the debug level of some categories which write a lot, among them `launcher.task` and `launcher.task.net.metacache`. So the log of an installed launcher does not show when a task starts and succeeds. It does show warnings and errors, such as a failed task and the messages about wrong use of tasks. Without any of the three files, as in a build directory, the defaults of Qt apply, and the start and end of every task appear too.
 
 To see everything about tasks and downloads, copy the file into your data directory and change these lines:
 
 ```ini
 [Rules]
-launcher.task=true
+launcher.task.debug=true
 launcher.task.net.download.debug=true
-launcher.task.net.metacache=true
+launcher.task.net.metacache.debug=true
 ```
 
 Your file replaces the installed one, it is not added to it. The log says "Loading logging rules from:" with the path, and then lists the rules.
@@ -103,7 +103,7 @@ QT_LOGGING_RULES="launcher.task.debug=true" make run RUN_ARGS="--dir $HOME/pohon
 
 | Symptom | Look at |
 | --- | --- |
-| A progress dialog never closes. | A task without a result. Turn on `launcher.task` and look for a "starting" without an end. See [tasks.md](tasks.md#common-mistakes). |
+| A progress dialog never closes. | A task without a result. Turn on the debug level of `launcher.task` and look for a "starting" without an end. See [tasks.md](tasks.md#common-mistakes). |
 | A list in a dialog loads for ever. | The callback for a failure is missing, or the answer could not be read and nobody was told. |
 | The window does not react. | Work in the main thread. Stop in the debugger and look at the stack. |
 | The launch stands still. | The last line in the game log shows the last step which did something. The order is in [instances-and-launch.md](instances-and-launch.md#the-steps). |
