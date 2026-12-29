@@ -902,7 +902,9 @@ void InstanceList::on_InstFolderChanged([[maybe_unused]] const Setting& setting,
         if (m_groupsLoaded) {
             saveGroupList();
         }
+        m_watcher->removePath(m_instDir);
         m_instDir = newInstDir;
+        m_watcher->addPath(m_instDir);
         m_groupsLoaded = false;
         m_groupFileUnreadable = false;
         if (count() > 0) {

@@ -148,6 +148,18 @@ class InstanceListTest : public QObject {
         QCOMPARE(list.count(), 1);
         QVERIFY(list.getInstanceById("three"));
     }
+
+    void test_changeFolderWatchesTheNewOne()
+    {
+        InstanceList list(m_settings.get(), path("old"));
+        list.loadList();
+        QVERIFY(QDir().mkpath(path("new")));
+        changeFolder(list, path("new"));
+
+        const auto* watcher = list.findChild<QFileSystemWatcher*>();
+        QVERIFY(watcher);
+        QCOMPARE(watcher->directories(), QStringList{ path("new") });
+    }
 };
 
 QTEST_GUILESS_MAIN(InstanceListTest)
