@@ -79,7 +79,11 @@ class PrismUpdaterApp : public QApplication {
     void performUpdate(const GitHubRelease& release);
     void performInstall(QFileInfo file);
     void unpackAndInstall(QFileInfo file);
-    void backupAppDir();
+    /// Moves the installed files into a backup folder and returns its path, or changes nothing and returns nothing if a file can't be
+    /// copied.
+    std::optional<QString> backupAppDir();
+    /// Copies the backup over the install and returns the files that could not be written.
+    QStringList restoreBackup(const QString& backup_dir, const QString& target);
     std::optional<QDir> unpackArchive(QFileInfo file);
 
     QFileInfo downloadAsset(const GitHubReleaseAsset& asset);

@@ -956,17 +956,41 @@ void PrismUpdaterApp::unpackAndInstall(QFileInfo archive)
     }
 
     logUpdate(tr("Backing up install"));
-    backupAppDir();
+    auto backup_dir = backupAppDir();
+    if (!backup_dir) {
+        FS::deletePath(update_lock_path);
+        return showFatalErrorMessage(tr("Update Failed"), tr("The current version could not be backed up, so nothing was changed."));
+    }
 
     logUpdate(tr("Starting new updater at '%1'").arg(new_updater_path));
     if (!proc.startDetached(new_updater_path, { "-d", m_dataPath }, loc.value().absolutePath())) {
         logUpdate(tr("Failed to launch '%1' %2").arg(new_updater_path).arg(proc.errorString()));
-        return exit(10);
+        auto failed = restoreBackup(*backup_dir, m_rootPath);
+        // files that are in use were not removed and can't be overwritten either
+        failed.removeIf([](const QString& path) { return QFileInfo::exists(path); });
+        if (!failed.isEmpty()) {
+            return showFatalErrorMessage(
+                tr("Update Failed"),
+                tr("The new updater could not be started and the current version could not be restored. Its files are in %1")
+                    .arg(*backup_dir));
+        }
+        FS::deletePath(update_lock_path);
+        return showFatalErrorMessage(tr("Update Failed"), tr("The new updater could not be started. The current version was restored."));
     }
     return exit();  // up to the new updater now
 }
 
-void PrismUpdaterApp::backupAppDir()
+QStringList PrismUpdaterApp::restoreBackup(const QString& backup_dir, const QString& target)
+{
+    logUpdate(tr("Restoring %1 from %2").arg(target).arg(backup_dir));
+    FS::copy restore(backup_dir, target);
+    restore.overwrite(true)();
+    for (const auto& path : restore.failed())
+        logUpdate(tr("Failed to restore %1").arg(path));
+    return restore.failed();
+}
+
+std::optional<QString> PrismUpdaterApp::backupAppDir()
 {
     auto manifest_path = FS::PathCombine(m_rootPath, "manifest.txt");
     QFileInfo manifest(manifest_path);
@@ -1016,7 +1040,12 @@ void PrismUpdaterApp::backupAppDir()
                         QStringLiteral("backup_") + QString(m_prismVersion).replace(s_replaceRegex, QString("_")) + "-" + m_prismGitCommit);
     FS::ensureFolderPathExists(backup_dir);
     auto backup_marker_path = FS::PathCombine(m_dataPath, ".prism_launcher_update_backup_path.txt");
-    FS::write(backup_marker_path, backup_dir.toUtf8());
+    try {
+        FS::write(backup_marker_path, backup_dir.toUtf8());
+    } catch (const FS::FileSystemException& err) {
+        logUpdate(tr("Failed to back up the install: %1").arg(err.cause()));
+        return std::nullopt;
+    }
 
     QProgressDialog progress(tr("Backing up install at %1").arg(m_rootPath), "", 0, file_list.length());
     progress.setCancelButton(nullptr);
@@ -1027,18 +1056,20 @@ void PrismUpdaterApp::backupAppDir()
 
     logUpdate(tr("Backing up install at %1").arg(m_rootPath));
 
-    auto copy = [this, app_dir, backup_dir](QString to_bak_file) {
+    // nothing is removed until everything is copied, so that a failed backup leaves the install as it was
+    bool error = false;
+    QStringList backed_up;
+    auto copy = [this, app_dir, backup_dir, &error, &backed_up](QString to_bak_file) {
         auto rel_path = app_dir.relativeFilePath(to_bak_file);
         auto bak_path = FS::PathCombine(backup_dir, rel_path);
-        logUpdate(tr("Backing up and then removing %1").arg(to_bak_file));
+        logUpdate(tr("Backing up %1").arg(to_bak_file));
         FS::ensureFilePathExists(bak_path);
-        auto result = FS::copy(to_bak_file, bak_path).overwrite(true)();
-        if (!result) {
+        FS::copy backup(to_bak_file, bak_path);
+        if (!backup.overwrite(true)() || backup.totalFailed() > 0) {
             logUpdate(tr("Failed to backup %1 to %2").arg(to_bak_file).arg(bak_path));
-        } else {
-            if (!FS::deletePath(to_bak_file))
-                logUpdate(tr("Failed to remove %1").arg(to_bak_file));
+            error = true;
         }
+        backed_up.append(to_bak_file);
     };
 
     int i = 0;
@@ -1061,6 +1092,16 @@ void PrismUpdaterApp::backupAppDir()
     }
     progress.setValue(i);
     QCoreApplication::processEvents();
+
+    if (error) {
+        return std::nullopt;
+    }
+    for (const auto& path : backed_up) {
+        logUpdate(tr("Removing %1").arg(path));
+        if (!FS::deletePath(path))
+            logUpdate(tr("Failed to remove %1").arg(path));
+    }
+    return backup_dir;
 }
 
 std::optional<QDir> PrismUpdaterApp::unpackArchive(QFileInfo archive)
