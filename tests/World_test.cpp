@@ -132,6 +132,62 @@ class WorldTest : public QObject {
         pool->setMaxThreadCount(oldThreadCount);
         QCoreApplication::processEvents();
     }
+
+    void test_installZip()
+    {
+        QTemporaryDir tmp;
+        const auto zipPath = tmp.filePath("world.zip");
+        MMCZip::ArchiveWriter zip(zipPath);
+        QVERIFY(zip.open());
+        QVERIFY(zip.addFile("inner/level.dat", levelDat("Original")));
+        QVERIFY(zip.addFile("inner/region/r.0.0.mca", QByteArray("region")));
+        QVERIFY(zip.close());
+        const auto saves = tmp.filePath("saves");
+
+        World world{ QFileInfo(zipPath) };
+        QVERIFY(world.isValid());
+        QVERIFY(world.install(saves, "New name"));
+
+        QCOMPARE(entries(saves), QStringList{ "New name" });
+        QVERIFY(QFile::exists(FS::PathCombine(saves, "New name", "region/r.0.0.mca")));
+        World installed{ QFileInfo(FS::PathCombine(saves, "New name")) };
+        QVERIFY(installed.isValid());
+        QCOMPARE(installed.name(), QString("New name"));
+    }
+
+    void test_failedZipInstallLeavesNothingBehind()
+    {
+        QTemporaryDir tmp;
+        const auto zipPath = tmp.filePath("world.zip");
+        MMCZip::ArchiveWriter zip(zipPath);
+        QVERIFY(zip.open());
+        QVERIFY(zip.addFile("level.dat", levelDat("Original")));
+        QVERIFY(zip.addFile("region/r.0.0.mca", QByteArray("region")));
+        QVERIFY(zip.addFile("../evil", QByteArray("evil")));
+        QVERIFY(zip.close());
+        const auto saves = tmp.filePath("saves");
+        createWorld(FS::PathCombine(saves, "Other"), "Other");
+
+        World world{ QFileInfo(zipPath) };
+        QVERIFY(world.isValid());
+        QVERIFY(!world.install(saves));
+
+        QCOMPARE(entries(saves), QStringList{ "Other" });
+    }
+
+    void test_failedFolderInstallLeavesNothingBehind()
+    {
+        QTemporaryDir tmp;
+        const auto source = tmp.filePath("source");
+        const auto saves = tmp.filePath("saves");
+        createWorld(source, "Original");
+        World world{ QFileInfo(source) };
+        QVERIFY(world.isValid());
+
+        QVERIFY(QDir(source).removeRecursively());
+        QVERIFY(!world.install(saves));
+        QCOMPARE(entries(saves), QStringList{});
+    }
 };
 
 QTEST_GUILESS_MAIN(WorldTest)

@@ -368,7 +368,9 @@ void WorldList::installWorld(QFileInfo filename)
     if (!w.isValid()) {
         return;
     }
-    w.install(m_dir.absolutePath());
+    if (!w.install(m_dir.absolutePath())) {
+        qWarning() << "Failed to install world" << filename.absoluteFilePath();
+    }
 }
 
 bool WorldList::dropMimeData(const QMimeData* data,

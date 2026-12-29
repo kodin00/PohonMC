@@ -285,27 +285,37 @@ void World::readFromZip(const QFileInfo& file)
 
 bool World::install(const QString& to, const QString& name)
 {
-    auto finalPath = FS::PathCombine(to, FS::DirNameFromString(m_actualName, to));
+    const auto folderName = FS::DirNameFromString(m_actualName, to);
+    if (folderName.isEmpty()) {
+        return false;
+    }
+    auto finalPath = FS::PathCombine(to, folderName);
     if (!FS::ensureFolderPathExists(finalPath)) {
         return false;
     }
     bool ok = false;
     if (m_containerFile.isFile()) {
         MMCZip::ArchiveReader zip(m_containerFile.absoluteFilePath());
-        ok = !MMCZip::extractSubDir(&zip, m_containerOffsetPath, finalPath);
+        ok = MMCZip::extractSubDir(&zip, m_containerOffsetPath, finalPath).has_value();
     } else if (m_containerFile.isDir()) {
         QString from = m_containerFile.filePath();
         ok = FS::copy(from, finalPath)();
     }
 
-    if (ok && !name.isEmpty() && m_actualName != name) {
+    if (!ok) {
+        // The folder was created above, so it holds nothing but the incomplete world.
+        FS::deletePath(finalPath);
+        return false;
+    }
+
+    if (!name.isEmpty() && m_actualName != name) {
         QFileInfo finalPathInfo(finalPath);
         World newWorld(finalPathInfo);
         if (newWorld.isValid()) {
             newWorld.rename(name);
         }
     }
-    return ok;
+    return true;
 }
 
 bool World::rename(const QString& newName)

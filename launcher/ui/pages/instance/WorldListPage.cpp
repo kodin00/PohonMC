@@ -448,7 +448,9 @@ void WorldListPage::on_actionCopy_triggered()
         QInputDialog::getText(this, tr("World name"), tr("Enter a new name for the copy."), QLineEdit::Normal, world.name(), &ok);
 
     if (ok && name.length() > 0) {
-        world.install(m_worlds->dir().absolutePath(), name);
+        if (!world.install(m_worlds->dir().absolutePath(), name)) {
+            qWarning() << "Failed to copy world" << world.folderName();
+        }
     }
 }
 
