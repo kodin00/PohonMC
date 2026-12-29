@@ -21,6 +21,7 @@
 
 #include "FileSystem.h"
 #include "MMCZip.h"
+#include "archive/ArchiveWriter.h"
 
 // The pack installers rely on this to tell a broken archive from one without files
 class ExtractDirTest : public QObject {
@@ -53,6 +54,24 @@ class ExtractDirTest : public QObject {
         const auto extracted = MMCZip::extractDir(dir.filePath("pack.zip"), dir.filePath("out"));
         QVERIFY(extracted.has_value());
         QVERIFY(extracted->isEmpty());
+    }
+
+    void folderWithReplacedCharacters()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        MMCZip::ArchiveWriter zip(dir.filePath("world.zip"));
+        QVERIFY(zip.open());
+        QVERIFY(zip.addFile("My World!/level.dat", QByteArray("level")));
+        QVERIFY(zip.addFile("My World!/data/map!.dat", QByteArray("map")));
+        QVERIFY(zip.addFile("readme.txt", QByteArray("readme")));
+        QVERIFY(zip.close());
+
+        const auto extracted = MMCZip::extractDir(dir.filePath("world.zip"), "My World!/", dir.filePath("out"));
+        QVERIFY(extracted.has_value());
+        QCOMPARE(extracted->size(), 2);
+        QCOMPARE(FS::read(dir.filePath("out/level.dat")), QByteArray("level"));
+        QCOMPARE(FS::read(dir.filePath("out/data/map-.dat")), QByteArray("map"));
     }
 };
 

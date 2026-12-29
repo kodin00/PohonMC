@@ -196,15 +196,17 @@ std::optional<QStringList> extractSubDir(ArchiveReader* zip, const QString& subd
     auto extPtr = ArchiveWriter::createDiskWriter();
     auto ext = extPtr.get();
 
-    if (!zip->parse([&subdir, &target, &target_top_dir, ext, &extracted](ArchiveReader::File* f) {
+    // The names of the entries are compared after their invalid characters were replaced
+    const auto folder = FS::RemoveInvalidPathChars(subdir);
+    if (!zip->parse([&folder, &target, &target_top_dir, ext, &extracted](ArchiveReader::File* f) {
             QString file_name = f->filename();
             file_name = FS::RemoveInvalidPathChars(file_name);
-            if (!file_name.startsWith(subdir)) {
+            if (!file_name.startsWith(folder)) {
                 f->skip();
                 return true;
             }
 
-            auto relative_file_name = QDir::fromNativeSeparators(file_name.mid(subdir.size()));
+            auto relative_file_name = QDir::fromNativeSeparators(file_name.mid(folder.size()));
             auto original_name = relative_file_name;
 
             // Fix subdirs/files ending with a / getting transformed into absolute paths
