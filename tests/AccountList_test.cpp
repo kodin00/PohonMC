@@ -74,6 +74,22 @@ class AccountListTest : public QObject {
         reloaded.setListFilePath(path, true);
         QVERIFY(reloaded.loadList());
     }
+
+    void test_unknownFormatIsPreserved()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("accounts.json");
+        for (const auto* contents : { R"({"formatVersion": 98})", R"({"formatVersion": 99})" }) {
+            FS::write(path, contents);
+            AccountList list;
+            list.setListFilePath(path, true);
+            QVERIFY(!list.loadList());
+            QVERIFY(list.saveList());
+        }
+        QCOMPARE(files(dir), (QStringList{ "accounts-old.json", "accounts-old.json(1)", "accounts.json" }));
+        QCOMPARE(FS::read(dir.filePath("accounts-old.json")), QByteArray(R"({"formatVersion": 98})"));
+        QCOMPARE(FS::read(dir.filePath("accounts-old.json(1)")), QByteArray(R"({"formatVersion": 99})"));
+    }
 };
 
 QTEST_GUILESS_MAIN(AccountListTest)

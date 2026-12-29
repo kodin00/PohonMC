@@ -486,10 +486,14 @@ bool AccountList::loadList()
     if (listVersion == AccountListVersion::MojangMSA)
         return loadV3(root);
 
-    QString newName = "accounts-old.json";
+    const QString folder = QFileInfo(m_listFilePath).absolutePath();
+    QString newName = FS::PathCombine(folder, FS::DirNameFromString("accounts-old.json", folder));
     qWarning() << "Unknown format version when loading account list. Existing one will be renamed to" << newName;
     // Attempt to rename the old version.
-    file.rename(newName);
+    if (!file.rename(newName)) {
+        qCritical() << "Failed to rename the account list to" << newName << ":" << file.errorString();
+        m_listFileUnreadable = true;
+    }
     return false;
 }
 
