@@ -908,6 +908,35 @@ class FileSystemTest : public QObject {
         QCOMPARE(FS::pathDepth("/baz/../bar/foo.txt"), 1);
     }
 
+    void test_RemoveInvalidPathChars_data()
+    {
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<QString>("result");
+
+        const auto tree = QString::fromUcs4(U"\U0001F333");
+        QTest::newRow("plain") << "mods/a b.jar" << "mods/a b.jar";
+        QTest::newRow("invalid") << "mods/a!b?.jar" << "mods/a-b-.jar";
+        QTest::newRow("emoji") << "mods/" + tree + "!.jar" << "mods/" + tree + "-.jar";
+        QTest::newRow("emoji at the end") << "mods/" + tree << "mods/" + tree;
+        QTest::newRow("high surrogate at the end") << QString("a") + QChar(0xd83c) << "a-";
+        QTest::newRow("high surrogate alone") << QString("a") + QChar(0xd83c) + "b" << "a-b";
+        QTest::newRow("low surrogate alone") << QString("a") + QChar(0xdf33) + "b" << "a-b";
+        QTest::newRow("format character") << QString("a") + QChar(0x00ad) + "b" << "a-b";
+        QTest::newRow("format character as a pair") << "a" + QString::fromUcs4(U"\U000E0041") + "b" << "a--b";
+    }
+
+    void test_RemoveInvalidPathChars()
+    {
+        QFETCH(QString, path);
+        QTEST(FS::RemoveInvalidPathChars(path), "result");
+    }
+
+    // These names become the folders of instances, and Java receives their paths in the local encoding on Windows
+    void test_RemoveInvalidFilenameChars_replacesSurrogatePairs()
+    {
+        QCOMPARE(FS::RemoveInvalidFilenameChars(QString::fromUcs4(U"\U0001F333") + " a/b"), QString("-- a-b"));
+    }
+
     void test_path_trunc()
     {
         QCOMPARE(FS::pathTruncate("", 0), QDir::toNativeSeparators(""));

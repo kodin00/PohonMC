@@ -849,14 +849,20 @@ QString NormalizePath(QString path)
 
 namespace {
 const QString g_badChars = "<>:\"|?*\r\n!";
-QString removeChars(QString source, QChar replace, const QString& extraChars = "")
+QString removeChars(QString source, QChar replace, const QString& extraChars, bool keepSurrogatePairs)
 {
     auto badChars = g_badChars;
     if (!extraChars.isEmpty()) {
         badChars += extraChars;
     }
 
-    for (auto& c : source) {
+    for (qsizetype i = 0; i < source.size(); i++) {
+        auto& c = source[i];
+        if (keepSurrogatePairs && c.isHighSurrogate() && i + 1 < source.size() && source[i + 1].isLowSurrogate() &&
+            QChar::isPrint(QChar::surrogateToUcs4(c, source[i + 1]))) {
+            i++;
+            continue;
+        }
         if (c.unicode() < 0x20 || !c.isPrint() || badChars.contains(c)) {
             c = replace;
         }
@@ -868,12 +874,13 @@ QString removeChars(QString source, QChar replace, const QString& extraChars = "
 
 QString RemoveInvalidFilenameChars(QString string, QChar replaceWith)
 {
-    return removeChars(std::move(string), replaceWith, "\\/");
+    // Instance folders get their names from here. On Windows Java receives paths in the local encoding, which rarely has such characters.
+    return removeChars(std::move(string), replaceWith, "\\/", false);
 }
 
 QString RemoveInvalidPathChars(QString string, QChar replaceWith)
 {
-    return removeChars(std::move(string), replaceWith);
+    return removeChars(std::move(string), replaceWith, "", true);
 }
 
 QString DirNameFromString(QString string, QString inDir)

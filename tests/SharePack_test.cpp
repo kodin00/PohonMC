@@ -207,6 +207,18 @@ class SharePackTest : public QObject {
         two["downloads"] = QJsonArray{ "https://cdn.modrinth.com/a.jar", "https://cdn.modrinth.com/b.jar" };
         QVERIFY(!SharePack::validate(withFiles({ two })));
     }
+    void acceptsPathsOutsideTheBasicPlane()
+    {
+        // The service accepts these names, so the launcher has to open and export them as well.
+        const auto path = "mods/" + QString::fromUcs4(U"\U0001F333") + "tree.jar";
+        const auto pack = withFiles({ downloadable(path) });
+        QString error;
+        QVERIFY2(SharePack::validate(pack, &error), qPrintable(error));
+        QStringList skipped;
+        const auto exported = SharePack::sanitizeForExport(pack, &skipped);
+        QCOMPARE(skipped, QStringList());
+        QCOMPARE(exported["files"].toArray()[0].toObject()["path"].toString(), path);
+    }
     void requiredOnlyDeduplicates()
     {
         auto optional = downloadable("mods/o.jar");
