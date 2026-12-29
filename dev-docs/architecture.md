@@ -94,7 +94,7 @@ Then `main()` looks at `status()`. `Failed` ends the program with code 1. `Succe
 
 `Application::performMainStartupAction()` is the last part. It runs directly, or after the wizard is finished. It launches the instance from `--launch`, opens the editor for `--show`, or shows the main window. Then it creates the updater, empties `.tmp` in the instance folder and imports the addresses from the command line. From here on the status is `Initialized`.
 
-The updater, the clean-up of `.tmp` and the import are skipped after `--launch` without `--show-window`, and after `--show` when the editor opens. So do not put work which every start needs at the end of this function.
+The updater, the clean-up of `.tmp` and the import are skipped when `--launch` starts a launch and `--show-window` is not given, and after `--show` when the editor opens. So do not put work which every start needs at the end of this function.
 
 ### Consequences
 
@@ -131,7 +131,7 @@ The options are defined at the top of the constructor of `Application`.
 | --- | --- |
 | `--dir` | Use this data directory. |
 | `--launch <id>` | Launch the instance. The id is the name of its folder. |
-| `--server`, `--world`, `--profile`, `--offline` | Details for `--launch`. Without it they are an error. When there is no account with the name in `--profile`, the launcher shows a warning and the main window, and does not launch. |
+| `--server`, `--world`, `--profile`, `--offline` | Details for `--launch`. Without it they are an error. When not exactly one account has the name in `--profile`, the launcher shows a warning and the main window, and does not launch. |
 | `--show-window` | With `--launch`: show the main window too. |
 | `--show <id>` | Open the editor of the instance. |
 | `--import <address or file>` | Import a pack or resource. The option can be left out. |
