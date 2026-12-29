@@ -5,12 +5,12 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { closeSync, copyFileSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Database } from 'node:sqlite';
 import { test } from 'node:test';
-import { databasePath } from '../store.mjs';
+import { ShareStore, databasePath } from '../store.mjs';
 import { SERVICE_TOKEN, fixture, storedRows, temporaryDirectory } from './helpers.mjs';
 
 const root = new URL('..', import.meta.url);
@@ -173,6 +173,44 @@ test('a backup without a database fails and creates nothing', async t => {
     assert.equal(await backup(t, dataDir, file), 1);
     assert.equal(readFileSync(file).length, 0);
     assert.deepEqual(readdirSync(dataDir), []);
+});
+
+// A file size limit stands in for a full disk: the write which crosses it comes back short.
+function limitedBackup(t, dataDir, output, limit) {
+    const child = spawn('prlimit', [`--fsize=${limit}`, process.execPath, 'backup.mjs'], {
+        cwd: root, env: { PATH: process.env.PATH, DATA_DIR: dataDir }, stdio: ['ignore', output, 'ignore'],
+    });
+    t.after(() => child.kill('SIGKILL'));
+    return once(child, 'close');
+}
+
+// A database with one manifest of 256 KiB.
+function filledDirectory(t) {
+    const dataDir = temporaryDirectory(t);
+    const store = new ShareStore(databasePath(dataDir));
+    store.create('PM-0000-0000-0000', Buffer.alloc(256 * 1024, ' '));
+    store.close();
+    return dataDir;
+}
+
+test('a backup which does not fit into its output file fails', { skip: process.platform !== 'linux' }, async t => {
+    const dataDir = filledDirectory(t);
+    const directory = temporaryDirectory(t);
+    const whole = join(directory, 'whole.db');
+    assert.equal(await backup(t, dataDir, whole), 0);
+    const size = statSync(whole).size;
+
+    // Appending after 1 MiB keeps the limit well above what the copy in the data directory needs.
+    const before = 1024 * 1024;
+    for (const [missing, expected] of [[0, 0], [100, 1]]) {
+        const file = join(directory, `appended-${missing}.db`);
+        writeFileSync(file, Buffer.alloc(before));
+        const output = openSync(file, 'a');
+        const [status] = await limitedBackup(t, dataDir, output, before + size - missing);
+        closeSync(output);
+        assert.equal(status, expected, `${missing} bytes too small`);
+        assert.equal(statSync(file).size, before + size - missing);
+    }
 });
 
 test('startup deletes the leftovers of an interrupted backup', async t => {

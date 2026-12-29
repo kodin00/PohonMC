@@ -3,7 +3,7 @@
 // Writes a consistent copy of the database to standard output, also while the service runs. README.md has the commands.
 // The copy is only good when this exits with 0.
 
-import { createReadStream, rmSync } from 'node:fs';
+import { createReadStream, createWriteStream, fstatSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
@@ -29,7 +29,9 @@ try {
     if (result !== 'ok')
         throw new Error('The copy is damaged');
 
-    await pipeline(createReadStream(temporary), process.stdout);
+    // For a file, process.stdout drops the rest of a write which only partly fits; a file stream writes it or fails.
+    const output = fstatSync(1).isFile() ? createWriteStream(null, { fd: 1, autoClose: false }) : process.stdout;
+    await pipeline(createReadStream(temporary), output);
 } catch (error) {
     console.error(`Backup failed: ${error.message}`);
     process.exitCode = 1;
