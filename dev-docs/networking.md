@@ -112,13 +112,18 @@ Other options and limits:
 - `AcceptLocalFiles` succeeds after an error when there is already a local copy.
 - The timeout is the setting `RequestTimeout`, in seconds. It counts the time without any data, not the whole download.
 - The number of parallel requests is the setting `NumberOfConcurrentDownloads`, unless you give the constructor of `NetJob` a number.
-- Redirects are followed, up to a limit. A redirect from `https` to `http` is refused, and the request fails. A header with a key or a token is not sent on to another host. If the other host needs one too, a header proxy must add it for that host, as `Net::ApiHeaderProxy` does.
+- Redirects are followed, up to a limit. A redirect from `https` to `http` is refused, and the request fails. The headers `x-api-key` and `Authorization` are not sent on to a different server, that is another scheme, host or port. If that server needs a key too, a header proxy must add it for it, see [Add a header](#add-a-header).
 
 After a failure, `getFailedActions()` returns the failed requests. `replyStatusCode()` is the HTTP status. It is 0 when no answer came, and -1 when no request was sent, so test for `<= 0` to detect that the server did not answer. `errorString()` is the text from Qt. Do not show the raw text of a server to the user without a sentence of your own.
 
 ## Add a header
 
 Derive from `Net::HeaderProxy`, or use `Net::RawHeaderProxy` for fixed headers, and add it with `addHeaderProxy()`. A header for a new API belongs in `launcher/net/ApiHeaderProxy.h`, with a check of the host, so that a key is never sent to a different server.
+
+A header which carries a key or a token needs two more things:
+
+- A proxy which checks the host itself, as `Net::ApiHeaderProxy` does, must override `checksServer()` and return true. Otherwise its headers are left out when the launcher follows a redirect to a different server, even to a host for which the proxy would add them.
+- The launcher follows redirects itself only when the request has the header `x-api-key` or `Authorization`. A request with a key under another name is redirected by Qt, which sends every header to the new server. Add the new name to that check in `NetRequest::executeTask`.
 
 Do not put a key or a token into an address. Addresses are written to the log.
 
