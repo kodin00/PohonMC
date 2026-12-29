@@ -112,7 +112,7 @@ Other options and limits:
 - `AcceptLocalFiles` succeeds after an error when there is already a local copy.
 - The timeout is the setting `RequestTimeout`, in seconds. It counts the time without any data, not the whole download.
 - The number of parallel requests is the setting `NumberOfConcurrentDownloads`, unless you give the constructor of `NetJob` a number.
-- Redirects are followed, up to a limit. A redirect from `https` to `http` is refused, and the request fails. The headers `x-api-key` and `Authorization` are not sent on to a different server, that is another scheme, host or port. If that server needs a key too, a header proxy must add it for it, see [Add a header](#add-a-header).
+- Redirects are followed, up to a limit. A redirect from `https` to `http` is refused, and the request fails. The headers `x-api-key` and `Authorization` are not sent on to a different server, that is another scheme, host or port. The body is sent on after a 307 or 308, so a token in a body is not protected. If that server needs a key too, a header proxy must add it for it, see [Add a header](#add-a-header).
 
 After a failure, `getFailedActions()` returns the failed requests. `replyStatusCode()` is the HTTP status. It is 0 when no answer came, and -1 when no request was sent, so test for `<= 0` to detect that the server did not answer. `errorString()` is the text from Qt. Do not show the raw text of a server to the user without a sentence of your own.
 
