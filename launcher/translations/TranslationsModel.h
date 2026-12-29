@@ -45,6 +45,8 @@ class TranslationsModel : public QAbstractListModel {
 
    signals:
     void downloadFailed(const QString& message);
+    // the saved language was missing before, but can be used now
+    void savedLanguageRestored();
 
    private:
     int columnCount(const QModelIndex& parent) const override;

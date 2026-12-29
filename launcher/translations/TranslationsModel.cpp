@@ -166,6 +166,8 @@ struct TranslationsModel::Private {
     QList<Language> m_languages = { Language(g_defaultLangCode) };
 
     QString m_selectedLanguage = g_defaultLangCode;
+    // the language that was asked for when the default one had to be used instead
+    QString m_missingLanguage;
     std::unique_ptr<QTranslator> m_qtTranslator;
     std::unique_ptr<QTranslator> m_appTranslator;
 
@@ -216,6 +218,10 @@ void TranslationsModel::indexReceived()
         }
         selectLanguage(language);
         APPLICATION->settings()->set("Language", selectedLanguage());
+    } else if (const auto saved = APPLICATION->settings()->get("Language").toString();
+               saved == d->m_missingLanguage && findLanguageAsOptional(saved).has_value()) {
+        selectLanguage(saved);
+        emit savedLanguageRestored();
     }
 
     if (selectedLanguage() != g_defaultLangCode) {
@@ -465,9 +471,13 @@ bool TranslationsModel::selectLanguage(QString key) const
 
     if (!langPtr.has_value()) {
         qWarning() << "Selected invalid language" << key << ", defaulting to" << g_defaultLangCode;
+        d->m_missingLanguage = key;
         langCode = g_defaultLangCode;
     } else {
         langCode = langPtr->key;
+        if (langCode != g_defaultLangCode) {
+            d->m_missingLanguage.clear();
+        }
     }
 
     // uninstall existing translators if there are any
