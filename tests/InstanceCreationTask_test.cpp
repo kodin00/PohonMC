@@ -23,6 +23,7 @@
 #include <QTest>
 #include <cstddef>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <new>
@@ -30,6 +31,7 @@
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
 #include "InstanceList.h"
+#include "StringUtils.h"
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/flame/FlameInstanceCreationTask.h"
 #include "modplatform/modrinth/ModrinthInstanceCreationTask.h"
@@ -287,6 +289,27 @@ class InstanceCreationTaskTest : public QObject {
         for (const auto& file : indexes) {
             QCOMPARE(FS::read(installed(file)), QByteArray("new"));
         }
+    }
+
+    void newFilesBelowALinkedFolderStay()
+    {
+        auto update = makeUpdate({ "config/a.cfg" }, { "defaults/a.cfg" });
+        const auto onCreate = update.task->onCreate;
+        std::error_code err;
+        update.task->onCreate = [onCreate, &err](UpdateTask& self) {
+            auto created = onCreate(self);
+            std::filesystem::create_directory_symlink(
+                "defaults", StringUtils::toStdString(FS::PathCombine(self.m_stagingPath, "minecraft/config")), err);
+            return created;
+        };
+        update.staging->start();
+        if (err) {
+            QSKIP("This system does not allow symbolic links");
+        }
+
+        QCOMPARE(update.staging->getState(), Task::State::Succeeded);
+        QVERIFY(QFile::exists(installed("config/a.cfg")));
+        QCOMPARE(FS::read(installed("config/a.cfg")), QByteArray("new"));
     }
 
     void committedUpdateReplacesOldFiles()

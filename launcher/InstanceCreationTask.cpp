@@ -171,7 +171,9 @@ void InstanceCreationTask::prepareUpdate()
     QMultiHash<QString, QString> newFiles;
     QSet<QString> newFolders;
     const QDir stagingDir(m_stagingPath);
-    QDirIterator iter(m_stagingPath, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    // The commit follows links to folders too
+    QDirIterator iter(m_stagingPath, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                      QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
     while (iter.hasNext()) {
         const QFileInfo info(iter.next());
         const auto relative = stagingDir.relativeFilePath(info.filePath());
