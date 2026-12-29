@@ -535,10 +535,23 @@ void PrismUpdaterApp::moveAndFinishUpdate(QDir target)
 
     logUpdate(tr("Installing from %1").arg(m_rootPath));
 
-    auto copy = [this, app_dir, target](QString to_install_file) {
+    QStringList new_files;
+    auto copy = [this, app_dir, target, &new_files](QString to_install_file) {
         auto rel_path = app_dir.relativeFilePath(to_install_file);
         auto install_path = FS::PathCombine(target.absolutePath(), rel_path);
         logUpdate(tr("Installing %1 from %2").arg(install_path).arg(to_install_file));
+        auto note_if_new = [&new_files](const QString& path) {
+            if (!QFileInfo::exists(path))
+                new_files.append(path);
+        };
+        if (QFileInfo(to_install_file).isDir()) {
+            QDirIterator files(to_install_file, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (files.hasNext()) {
+                note_if_new(FS::PathCombine(install_path, QDir(to_install_file).relativeFilePath(files.next())));
+            }
+        } else {
+            note_if_new(install_path);
+        }
         FS::ensureFilePathExists(install_path);
         FS::copy install(to_install_file, install_path);
         if (!install.overwrite(true)() || install.totalFailed() > 0) {
@@ -569,23 +582,43 @@ void PrismUpdaterApp::moveAndFinishUpdate(QDir target)
     progress.setValue(i);
     QCoreApplication::processEvents();
 
+    QStringList not_restored;
+    QString backup_dir;
     if (error) {
         logUpdate(tr("There were errors installing the update."));
-        QString backup_dir;
         try {
             backup_dir = QString::fromUtf8(FS::read(FS::PathCombine(m_dataPath, ".prism_launcher_update_backup_path.txt"))).trimmed();
         } catch (const FS::FileSystemException& err) {
             logUpdate(tr("The backup could not be found: %1").arg(err.cause()));
         }
         // the data folder can be shared, so make sure that the backup was made of this install
-        if (QFileInfo backup(backup_dir); !backup_dir.isEmpty() && backup.isDir() && backup.dir() == target)
-            restoreBackup(backup_dir, target.absolutePath());
+        if (QFileInfo backup(backup_dir); !backup_dir.isEmpty() && backup.isDir() && backup.dir() == target) {
+            // On a full disk the backup only fits again when the new files are gone
+            for (const auto& path : new_files) {
+                logUpdate(tr("Removing %1").arg(path));
+                QFile::remove(path);
+            }
+            not_restored = restoreBackup(backup_dir, target.absolutePath());
+            // A file that is in use can't be overwritten, but then it still is the old one
+            not_restored.removeIf([&backup_dir, &target](const QString& path) {
+                QFile current(path);
+                QFile saved(FS::PathCombine(backup_dir, target.relativeFilePath(path)));
+                return current.open(QFile::ReadOnly) && saved.open(QFile::ReadOnly) && current.size() == saved.size() &&
+                       current.readAll() == saved.readAll();
+            });
+        }
         auto fail_marker = FS::PathCombine(m_dataPath, ".prism_launcher_update.fail");
         FS::copy(m_updateLogPath, fail_marker).overwrite(true)();
     } else {
         logUpdate(tr("Update succeed."));
         auto success_marker = FS::PathCombine(m_dataPath, ".prism_launcher_update.success");
         FS::copy(m_updateLogPath, success_marker).overwrite(true)();
+    }
+    if (!not_restored.isEmpty()) {
+        // Keep the lock, so that the launcher warns about its state when it is started
+        return showFatalErrorMessage(
+            tr("Update Failed"),
+            tr("The update could not be installed and the previous version could not be restored. Its files are in %1").arg(backup_dir));
     }
     auto update_lock_path = FS::PathCombine(m_dataPath, ".prism_launcher_update.lock");
     FS::deletePath(update_lock_path);
