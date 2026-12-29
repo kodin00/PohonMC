@@ -107,7 +107,7 @@ git diff --name-status --diff-filter=A HEAD^1 HEAD    # new files: any deleted f
 git diff HEAD^1 HEAD -- .github CMakeLists.txt program_info
 git grep -nE 'fillQueue|queueRefresh|m_refreshTimer|PineconeNetworkCheck' -- launcher   # expect no output
 git grep -n 'downloadIndex' -- launcher               # only the model and the button
-git grep -nE 'uses: [^./][^@]*@v' -- .github          # expect no output: unpinned actions
+git grep -nE 'uses: [^.]' -- .github | grep -vE '@[0-9a-f]{40}'   # expect no output: unpinned actions
 make test
 ```
 
