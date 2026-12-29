@@ -1363,6 +1363,17 @@ void Application::setupWizardFinished(int status)
     performMainStartupAction();
 }
 
+void Application::showUnknownProfileMessage(const QString& instanceName, const QString& profile)
+{
+    auto* messageBox = CustomMessageBox::selectable(
+        showMainWindow(false), tr("Launch Failed"),
+        tr("\"%1\" was not launched because there is no account with the profile name \"%2\", or more than one.")
+            .arg(instanceName, profile),
+        QMessageBox::Warning);
+    messageBox->setAttribute(Qt::WA_DeleteOnClose);
+    messageBox->open();
+}
+
 void Application::performMainStartupAction()
 {
     m_status = Application::Initialized;
@@ -1386,13 +1397,7 @@ void Application::performMainStartupAction()
                 accountToUse = accounts()->getAccountByProfileName(m_profileToUse);
                 if (!accountToUse) {
                     qWarning() << "   Not launching because" << m_profileToUse << "does not resolve to exactly one account";
-                    auto* messageBox = CustomMessageBox::selectable(
-                        showMainWindow(false), tr("Launch Failed"),
-                        tr("\"%1\" was not launched because there is no account with the profile name \"%2\", or more than one.")
-                            .arg(inst->name(), m_profileToUse),
-                        QMessageBox::Warning);
-                    messageBox->setAttribute(Qt::WA_DeleteOnClose);
-                    messageBox->open();
+                    showUnknownProfileMessage(inst->name(), m_profileToUse);
                 } else {
                     qDebug() << "   Launching with account" << m_profileToUse;
                 }
@@ -1517,6 +1522,7 @@ void Application::messageReceived(const QByteArray& message)
             if (!accountObject) {
                 qWarning() << "Launch command requires the specified profile to be valid. " << profile
                            << "does not resolve to any account.";
+                showUnknownProfileMessage(instance->name(), profile);
                 return;
             }
         }
