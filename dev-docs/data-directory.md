@@ -59,7 +59,7 @@ The name of the variable is built from `BuildConfig.LAUNCHER_NAME`. Other variab
 | `qtlogging.ini` | Optional. Your own logging rules. See [debugging.md](debugging.md#logging-categories). | no |
 | `<name>_nomigrate.txt` | The user does not want to be asked about data from that launcher. | no |
 
-The user can move `instances`, `mods`, `icons`, `skins` and `java` with the settings `InstanceDir`, `CentralModsDir`, `IconsDir`, `SkinsDir` and `JavaDir`. Always read the setting. A path which you build from the name `instances` is wrong for these users.
+The user can move `instances`, `mods`, `icons`, `skins` and `java` with the settings `InstanceDir`, `CentralModsDir`, `IconsDir`, `SkinsDir` and `JavaDir`. Always read the setting. A path which you build from the name `instances` is wrong for these users. While an instance runs, a change of `InstanceDir` is only saved. The launcher uses the new folder from the next start on.
 
 ## Settings
 
