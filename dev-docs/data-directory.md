@@ -78,7 +78,7 @@ m_settings->registerSetting({ "MaxMemAlloc", "MaxMemoryAlloc" }, defaultMemory);
 | When you change many values, hold a `SettingsObject::Lock`. | The file is written again for every single value. |
 | Never put a password or a token under a name which you then log. | Logs are shared in public bug reports. |
 
-On macOS a setting whose name ends in `Dir` also needs one with the ending `DirBookmark`. The sandbox needs the bookmark to open a folder outside the data directory. Without it, `set` and `get` of such a path log an error.
+On macOS a setting whose name ends in `Dir` also needs one with the ending `DirBookmark`. The sandbox needs the bookmark to open a folder outside the data directory. Without it, `get` of such a path logs an error and returns an empty text, and `set` of an existing folder uses a null pointer and crashes.
 
 The file format is an INI file with a `ConfigVersion`. `launcher/settings/INIFile.cpp` converts older versions when it loads them.
 
