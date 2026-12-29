@@ -134,11 +134,17 @@ bool FlameCreationTask::updateInstance()
     QString old_index_folder(FS::PathCombine(old_inst_dir.absolutePath(), "flame"));
     QString old_index_path(FS::PathCombine(old_index_folder, "manifest.json"));
 
-    QFileInfo old_index_file(old_index_path);
-    if (old_index_file.exists()) {
-        Flame::Manifest old_pack;
-        Flame::loadManifest(old_pack, old_index_path);
+    Flame::Manifest old_pack;
+    if (QFileInfo::exists(old_index_path)) {
+        try {
+            Flame::loadManifest(old_pack, old_index_path);
+        } catch (const Exception& e) {
+            // Treat a damaged index like a missing one
+            qWarning() << "Could not read the manifest of the installed pack version:" << e.cause();
+        }
+    }
 
+    if (old_pack.is_loaded) {
         auto& old_files = old_pack.files;
 
         // Remove repeated files, we don't need to download them!

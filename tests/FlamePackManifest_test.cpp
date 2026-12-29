@@ -19,8 +19,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
 #include <QTest>
 
+#include "Exception.h"
+#include "FileSystem.h"
 #include "modplatform/flame/PackManifest.h"
 
 class FlamePackManifestTest : public QObject {
@@ -68,6 +71,32 @@ class FlamePackManifestTest : public QObject {
 
         QCOMPARE(oldFiles.keys(), toDelete);
         QCOMPARE(newFiles.keys(), toDownload);
+    }
+
+    void damagedManifestIsNotLoaded_data()
+    {
+        QTest::addColumn<QByteArray>("content");
+
+        const QJsonObject manifest{ { "manifestType", "minecraftModpack" },
+                                    { "manifestVersion", 1 },
+                                    { "minecraft", QJsonObject{ { "version", "1.21" } } },
+                                    { "files", QJsonArray{ QJsonObject{} } } };
+        const auto json = QJsonDocument(manifest).toJson();
+        QTest::newRow("truncated") << json.left(json.size() / 2);
+        QTest::newRow("broken file entry") << json;
+    }
+
+    void damagedManifestIsNotLoaded()
+    {
+        QFETCH(QByteArray, content);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FS::write(dir.filePath("manifest.json"), content);
+
+        Flame::Manifest manifest;
+        QVERIFY_THROWS_EXCEPTION(Exception, Flame::loadManifest(manifest, dir.filePath("manifest.json")));
+        QVERIFY(!manifest.is_loaded);
     }
 
     void loadsFileVersions_data()
