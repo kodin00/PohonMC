@@ -1384,15 +1384,25 @@ void Application::performMainStartupAction()
             if (!m_profileToUse.isEmpty()) {
                 accountToUse = accounts()->getAccountByProfileName(m_profileToUse);
                 if (!accountToUse) {
-                    return;
+                    qWarning() << "   Not launching because" << m_profileToUse << "does not resolve to exactly one account";
+                    auto* messageBox = CustomMessageBox::selectable(
+                        showMainWindow(false), tr("Launch Failed"),
+                        tr("\"%1\" was not launched because there is no account with the profile name \"%2\", or more than one.")
+                            .arg(inst->name(), m_profileToUse),
+                        QMessageBox::Warning);
+                    messageBox->setAttribute(Qt::WA_DeleteOnClose);
+                    messageBox->open();
+                } else {
+                    qDebug() << "   Launching with account" << m_profileToUse;
                 }
-                qDebug() << "   Launching with account" << m_profileToUse;
             }
 
-            launch(inst, m_launchOffline ? LaunchMode::Offline : LaunchMode::Normal, targetToJoin, accountToUse, m_offlineName);
+            if (accountToUse || m_profileToUse.isEmpty()) {
+                launch(inst, m_launchOffline ? LaunchMode::Offline : LaunchMode::Normal, targetToJoin, accountToUse, m_offlineName);
 
-            if (!m_showMainWindow) {
-                return;
+                if (!m_showMainWindow) {
+                    return;
+                }
             }
         }
     }
