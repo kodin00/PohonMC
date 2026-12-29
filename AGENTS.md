@@ -32,7 +32,7 @@ Never edit the text of `LICENSE`, `COPYING.md`, or `program_info/LICENSE`.
 
 ## License headers
 
-Most upstream C++ files start with `// SPDX-License-Identifier: GPL-3.0-only` followed by a GPL notice block naming the project and copyright holder (for example `launcher/PineconeNetworkCheck.cpp`). Keep every existing header and copyright line intact. For a new file, copy the block from a neighbouring file and adjust the project and copyright lines.
+Most upstream C++ files start with `// SPDX-License-Identifier: GPL-3.0-only` followed by a GPL notice block naming the project and copyright holder (for example `launcher/tasks/Task.cpp`). Keep every existing header and copyright line intact. For a new file, copy the block from a neighbouring file and adjust the project and copyright lines.
 
 ## Build, run, test
 
@@ -76,5 +76,5 @@ Tests are QtTest executables in `tests/` (`*_test.cpp`, fixtures in `tests/testd
 
 - Branding lives in `program_info/CMakeLists.txt` and in the `Launcher_*` cache variables in the root `CMakeLists.txt`.
 - Upstream attribution stays: the PineconeMC, Prism Launcher, PolyMC, and MultiMC copyright lines, license headers, and credits.
-- Some identifiers deliberately keep the upstream name because they are functional infrastructure, not branding: `PineconeNetworkCheck`, the `pineconemc.ru` meta, FML-library, and login-callback URLs, the Ely.by client ID, and the `PrismLauncher/…` user agent. Rename them only when the task explicitly says to.
+- Some identifiers deliberately keep the upstream name because they are functional infrastructure, not branding: the `pineconemc.ru` meta, FML-library, and login-callback URLs, the Ely.by client ID, and the `PrismLauncher/…` user agent. Rename them only when the task explicitly says to.
 - The API keys and client IDs in the root `CMakeLists.txt` are upstream's. Add no new secrets to the repository; new keys go in through CMake cache variables at configure time. In CI, `build.yml` passes the repository secrets `CURSEFORGE_API_KEY`, `MSA_CLIENT_ID`, and `IMGUR_CLIENT_ID` as `Launcher_*` overrides when they are set, and falls back to the committed defaults when they are not.
