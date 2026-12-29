@@ -22,7 +22,7 @@ cmake --preset linux -DLauncher_SHARE_CODES_BASE_URL=http://127.0.0.1:8080
 
 | Trap | Why | What to do |
 | --- | --- | --- |
-| `make build CMAKE_ARGS=...` changes nothing in an existing build directory. | `make build` only configures when `build/CMakeCache.txt` is missing. | Run `make configure CMAKE_ARGS=...` first. |
+| `make build CMAKE_ARGS=...` changes nothing in an existing build directory. | `make build` only configures a build directory which was never configured successfully. | Run `make configure CMAKE_ARGS=...` first. |
 | Editing a default in `CMakeLists.txt` changes nothing. | The old value stays in the CMake cache. | Pass the value with `-D`, or configure a fresh build directory. |
 | A value containing `$` arrives damaged through `CMAKE_ARGS`. | `make` expands `$` itself. | Call `cmake` directly and pass it from an environment variable: `"-DLauncher_CURSEFORGE_API_KEY=$MY_KEY"`. |
 
