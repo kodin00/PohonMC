@@ -184,6 +184,18 @@ class InstanceListTest : public QObject {
         QCOMPARE(watcher->directories(), QStringList{ path("new") });
     }
 
+    void test_impossibleFolderAtStartIsNotReplaced()
+    {
+        FS::write(path("file"), "");
+        InstanceList list(m_settings.get(), path("file/nested"));
+        list.loadList();
+        QCOMPARE(list.count(), 0);
+
+        // Nothing may be created relative to the current directory instead.
+        const auto staged = list.getStagedInstancePath();
+        QVERIFY2(staged.isNull(), qPrintable(staged));
+    }
+
     void test_undoTrashCanBeRetried()
     {
         createInstance(path("instances"), "one");

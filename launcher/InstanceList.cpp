@@ -78,6 +78,11 @@ InstanceList::InstanceList(SettingsObject* settings, const QString& instDir, QOb
 
     // NOTE: canonicalPath requires the path to exist. Do not move this above the creation block!
     m_instDir = QDir(instDir).canonicalPath();
+    if (m_instDir.isEmpty()) {
+        // An empty path would mean the current directory.
+        m_instDir = QDir(instDir).absolutePath();
+        qCritical() << "Could not create the instance folder" << m_instDir;
+    }
     m_watcher = new QFileSystemWatcher(this);
     connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, &InstanceList::instanceDirContentsChanged);
     m_watcher->addPath(m_instDir);
