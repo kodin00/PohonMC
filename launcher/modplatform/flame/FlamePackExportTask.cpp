@@ -125,9 +125,11 @@ void FlamePackExportTask::collectHashes()
             }
 
             auto hashTask = Hashing::createHasher(mod->fileinfo().absoluteFilePath(), ModPlatform::ResourceProvider::FLAME);
-            connect(hashTask.get(), &Hashing::Hasher::resultsReady, [this, mod](QString hash) {
+            // Copied, because an update of the mod list during hashing can delete the mod.
+            const HashInfo info{ mod->name(), mod->fileinfo().absoluteFilePath(), mod->enabled(), true };
+            connect(hashTask.get(), &Hashing::Hasher::resultsReady, [this, info](QString hash) {
                 if (m_state == Task::State::Running) {
-                    pendingHashes.insert(hash, { mod->name(), mod->fileinfo().absoluteFilePath(), mod->enabled(), true });
+                    pendingHashes.insert(hash, info);
                 }
             });
             connect(hashTask.get(), &Task::failed, this, &FlamePackExportTask::emitFailed);
