@@ -77,9 +77,11 @@ auto ExportToZipTask::exportZip() -> ZipResult
 void ExportToZipTask::finish()
 {
     if (m_buildZipFuture.isCanceled()) {
+        m_output.close();  // Windows can not delete a file that is still open
         FS::deletePath(m_outputPath);
         emitAborted();
     } else if (auto result = m_buildZipFuture.result(); result.has_value()) {
+        m_output.close();
         FS::deletePath(m_outputPath);
         emitFailed(result.value());
     } else {

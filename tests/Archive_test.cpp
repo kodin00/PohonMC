@@ -18,6 +18,7 @@
 
 #include <QDirIterator>
 #include <QFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -25,6 +26,7 @@
 #include <MMCZip.h>
 #include <archive/ArchiveReader.h>
 #include <archive/ArchiveWriter.h>
+#include <archive/ExportToZipTask.h>
 
 #ifdef Q_OS_UNIX
 #include <signal.h>
@@ -97,6 +99,16 @@ class FailingWrite {
     bool m_active = false;
 };
 #endif
+
+bool runTask(Task& task)
+{
+    QSignalSpy finished(&task, &Task::finished);
+    task.start();
+    if (!task.isFinished() && !finished.wait(30000)) {
+        return false;
+    }
+    return task.wasSuccessful();
+}
 }  // namespace
 
 class ArchiveTest : public QObject {
@@ -239,6 +251,30 @@ class ArchiveTest : public QObject {
 
         QVERIFY(!MMCZip::extractDir(zip, target).has_value());
         QCOMPARE(filesIn(target), QStringList());
+    }
+
+    void test_failedExport_removesOutput()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString source = tempDir.filePath("source");
+        const QString output = tempDir.filePath("out.zip");
+        const QString existing = FS::PathCombine(source, "a.txt");
+        const QString missing = FS::PathCombine(source, "missing.txt");
+        FS::write(existing, "a");
+
+        MMCZip::ExportToZipTask task(output, source, { QFileInfo(existing), QFileInfo(missing) });
+        QVERIFY(!runTask(task));
+        QVERIFY(task.isFinished());
+        QVERIFY(!QFileInfo::exists(output));
+#ifdef Q_OS_LINUX
+        // Windows can not remove a file that is still open. Linux can, so look at the open files of this process.
+        const QDir openFiles("/proc/self/fd");
+        for (const auto& entry : openFiles.entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot)) {
+            const auto target = QFile::symLinkTarget(openFiles.filePath(entry));
+            QVERIFY2(!target.startsWith(output), qPrintable(target));
+        }
+#endif
     }
 };
 
