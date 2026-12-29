@@ -136,7 +136,7 @@ To announce the release in the launcher's news bar, add an entry to `docs/feed/f
 | `verify_version` fails | Delete the tag (commands below), correct the version or the tag name, and push the tag again. Nothing was built. |
 | A build job fails for a temporary reason (download, runner, signing or notarization service) | Use **Re-run failed jobs** on the run page, or `gh run rerun <run-id> --failed`. |
 | A build job fails because of the code | Fix it through a pull request into `develop`. No release exists yet, so delete the tag and create it again on the fixed commit. |
-| `create_release` fails | Read the log. A missing asset stops the `Compute checksums` step. If a draft was left behind, delete it, then re-run the failed job. |
+| `create_release` fails | Read the log. A missing asset stops the step `Package artifacts properly` (Linux and macOS files) or `Compute checksums` (Windows files). If a draft was left behind, delete it, then re-run the failed job. |
 | `attest_release` fails | Re-run the failed job. The draft already exists and does not need to change. Do not publish before the attestation exists. |
 | The draft is wrong | Delete the draft and the tag, fix, and tag again. |
 | A published release is broken | Mark it as a pre-release (`gh release edit 12.2.0 --prerelease`) so the download page and updaters stop offering it. Then release the next patch version with the fix. |
