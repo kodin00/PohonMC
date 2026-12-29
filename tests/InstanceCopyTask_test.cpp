@@ -113,6 +113,17 @@ class InstanceCopyTaskTest : public QObject {
         QCOMPARE(FS::hardLinkCount(FS::PathCombine(staging(), "minecraft/saves/World/level.dat")), uintmax_t(1));
         QCOMPARE(FS::hardLinkCount(FS::PathCombine(staging(), "minecraft/options.txt")), uintmax_t(2));
     }
+
+    void unlinkedSavesMayBeMissing()
+    {
+        QVERIFY(QDir(m_dir->filePath("original/minecraft/saves")).removeRecursively());
+        InstanceCopyPrefs prefs;
+        prefs.enableUseHardLinks(true);
+        prefs.enableLinkRecursively(true);
+        prefs.enableDontLinkSaves(true);
+        QVERIFY(copyInstance(prefs));
+        QCOMPARE(files(staging()), QStringList({ "instance.cfg", "minecraft/options.txt" }));
+    }
 };
 
 QTEST_GUILESS_MAIN(InstanceCopyTaskTest)

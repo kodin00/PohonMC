@@ -63,7 +63,8 @@ void InstanceCopyTask::executeTask()
         }
         if (m_useLinks || m_useHardLinks) {
             std::unique_ptr<FS::copy> savesCopy;
-            if (m_copySaves) {
+            // An instance which was never started has no saves folder
+            if (m_copySaves && QFileInfo(FS::PathCombine(m_origInstance->gameRoot(), "saves")).isDir()) {
                 QFileInfo mcDir(FS::PathCombine(m_stagingPath, "minecraft"));
                 QFileInfo dotMCDir(FS::PathCombine(m_stagingPath, ".minecraft"));
 
