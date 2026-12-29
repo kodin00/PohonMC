@@ -65,6 +65,11 @@ QString getSystemLanguage()
 {
     return getSystemLocaleName().split('_').front();
 }
+
+bool noLanguageSaved()
+{
+    return APPLICATION->settings()->get("Language").toString().isEmpty();
+}
 }  // namespace
 
 struct Language {
@@ -171,8 +176,6 @@ struct TranslationsModel::Private {
     QString m_nextDownload;
 
     QFileSystemWatcher* watcher = nullptr;
-
-    bool m_noLanguageSet = false;
 };
 
 TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAbstractListModel(parent)
@@ -182,9 +185,7 @@ TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAb
     d->m_selectedLanguage = APPLICATION->settings()->get("Language").toString();
     FS::ensureFolderPathExists(path);
     reloadLocalFiles();
-    if (!d->m_selectedLanguage.isEmpty()) {
-        selectLanguage(d->m_selectedLanguage);
-    }
+    selectLanguage(d->m_selectedLanguage);
 
     d->watcher = new QFileSystemWatcher(this);
     connect(d->watcher, &QFileSystemWatcher::directoryChanged, this, &TranslationsModel::translationDirChanged);
@@ -196,7 +197,7 @@ TranslationsModel::~TranslationsModel() = default;
 void TranslationsModel::translationDirChanged(const QString& path)
 {
     qDebug() << "Dir changed:" << path;
-    if (!d->m_noLanguageSet) {
+    if (!noLanguageSaved()) {
         reloadLocalFiles();
     }
     selectLanguage(selectedLanguage());
@@ -208,14 +209,13 @@ void TranslationsModel::indexReceived()
     d->m_indexJob.reset();
     reloadLocalFiles();
 
-    if (d->m_noLanguageSet) {
+    if (noLanguageSaved()) {
         auto language = getSystemLocaleName();
         if (!findLanguageAsOptional(language).has_value()) {
             language = getSystemLanguage();
         }
         selectLanguage(language);
         APPLICATION->settings()->set("Language", selectedLanguage());
-        d->m_noLanguageSet = false;
     }
 
     if (selectedLanguage() != g_defaultLangCode) {
@@ -447,10 +447,6 @@ bool TranslationsModel::selectLanguage(QString key) const
 {
     QString& langCode = key;
     auto langPtr = findLanguageAsOptional(key);
-
-    if (langCode.isEmpty()) {
-        d->m_noLanguageSet = true;
-    }
 
     if (!langPtr.has_value()) {
         qWarning() << "Selected invalid language" << key << ", defaulting to" << g_defaultLangCode;
