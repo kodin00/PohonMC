@@ -139,6 +139,16 @@ class XmlLogParseTest : public QObject {
         QCOMPARE(messages, QStringList("next"));
     }
 
+    void timestampIsInMilliseconds()
+    {
+        LogParser parser;
+        parser.appendLine(event("logger=\"a\"", "text"));
+        const auto items = parser.parseAvailable();
+        QCOMPARE(items.size(), 1);
+        QVERIFY(std::holds_alternative<LogParser::LogEntry>(items.first()));
+        QCOMPARE(std::get<LogParser::LogEntry>(items.first()).timestamp.toMSecsSinceEpoch(), Q_INT64_C(1745005148589));
+    }
+
    private:
     LogParser m_parser;
 
