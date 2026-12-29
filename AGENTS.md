@@ -26,7 +26,7 @@ Commit conventions, as practised in `git log`:
 | `COPYING.md`, `LICENSE` | Before adding files or copying third-party code. The launcher is GPL-3.0-only; `COPYING.md` holds the upstream and third-party notices, so add a section there for any new third-party code. |
 | `program_info/LICENSE` | Before changing logos or branding assets in `program_info/` (CC BY-SA 4.0). |
 | `libraries/README.md` | Before touching or adding a bundled library in `libraries/` (each has its own license). |
-| `nix/README.md` | Working on Nix packaging. The text is still upstream Prism's, so flake URLs and cache names in it refer to Prism. |
+| `nix/README.md` | Working on Nix packaging. The package attributes are still named `prismlauncher`. |
 | `cmake/vcpkg-ports/vcpkg-tool-meson/README.md` | Working on the vcpkg Meson overlay port. |
 
 Never edit the text of `LICENSE`, `COPYING.md`, or `program_info/LICENSE`.
