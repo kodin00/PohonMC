@@ -59,6 +59,19 @@ class ServersPageTest : public QObject {
 
     static QAbstractItemModel* model(const ServersPage& page) { return page.findChild<QTreeView*>("serversView")->model(); }
 
+    // openedImpl() and closedImpl() need the application, so this is their part which concerns the list.
+    static void open(const ServersPage& page) { QVERIFY(QMetaObject::invokeMethod(model(page), "observe")); }
+    static void close(const ServersPage& page) { QVERIFY(QMetaObject::invokeMethod(model(page), "unobserve")); }
+
+    static QStringList names(const QAbstractItemModel* model)
+    {
+        QStringList out;
+        for (int row = 0; row < model->rowCount(); row++) {
+            out << model->index(row, 0).data().toString();
+        }
+        return out;
+    }
+
     static void select(const ServersPage& page, int row)
     {
         page.findChild<QTreeView*>("serversView")->setCurrentIndex(model(page)->index(row, 0));
@@ -113,7 +126,7 @@ class ServersPageTest : public QObject {
 
         {
             ServersPage page(m_instance.get());
-            QMetaObject::invokeMethod(model(page), "dirChanged", Q_ARG(QString, m_instance->gameRoot()));
+            open(page);
             QCOMPARE(model(page)->rowCount(), 2);
             select(page, 1);
             type(page, "nameLine", "Renamed");
@@ -133,6 +146,68 @@ class ServersPageTest : public QObject {
         QVERIFY(list[0].as<nbt::tag_compound>() == expectedFirst);
         QVERIFY(list[1].as<nbt::tag_compound>() == expectedSecond);
         QVERIFY(saved->has_key("DataVersion", nbt::tag_type::Int));
+    }
+
+    void changesWhileClosedAreLoaded()
+    {
+        QVERIFY(ServersDat::addServer(serversPath(), "First", "first.example.id"));
+        QVERIFY(ServersDat::addServer(serversPath(), "Second", "second.example.id"));
+        {
+            ServersPage page(m_instance.get());
+            open(page);
+            close(page);
+            QVERIFY(ServersDat::addServer(serversPath(), "From the game", "game.example.id"));
+            open(page);
+            QCOMPARE(names(model(page)), QStringList({ "First", "Second", "From the game" }));
+            select(page, 0);
+            type(page, "nameLine", "Renamed");
+        }
+        const auto saved = ServersDat::read(serversPath());
+        QVERIFY(saved);
+        QCOMPARE(saved->at("servers").as<nbt::tag_list>().size(), size_t(3));
+    }
+
+    void unsavedEditSurvivesReopening()
+    {
+        QVERIFY(ServersDat::addServer(serversPath(), "First", "first.example.id"));
+        ServersPage page(m_instance.get());
+        open(page);
+        select(page, 0);
+        type(page, "nameLine", "Renamed");
+        close(page);
+        open(page);
+        QCOMPARE(names(model(page)), QStringList({ "Renamed" }));
+        QCOMPARE(page.findChild<QLineEdit*>("nameLine")->text(), QString("Renamed"));
+    }
+
+    void reloadKeepsOnlyTheSelectionThatIsStillThere()
+    {
+        QVERIFY(ServersDat::addServer(serversPath(), "First", "first.example.id"));
+        QVERIFY(ServersDat::addServer(serversPath(), "Second", "second.example.id"));
+        ServersPage page(m_instance.get());
+        const auto* view = page.findChild<QTreeView*>("serversView");
+        const auto* nameLine = page.findChild<QLineEdit*>("nameLine");
+        open(page);
+        select(page, 1);
+
+        close(page);
+        open(page);
+        QCOMPARE(view->currentIndex().row(), 1);
+        QVERIFY(nameLine->isEnabled());
+
+        // The game deleted the first server and added another one: row 1 is a server that the user did not select.
+        close(page);
+        nbt::tag_list servers;
+        servers.push_back(server("Second", "second.example.id"));
+        servers.push_back(server("Third", "third.example.id"));
+        write(std::move(servers));
+        open(page);
+        QVERIFY(!view->currentIndex().isValid());
+        QVERIFY(!nameLine->isEnabled());
+        QCOMPARE(nameLine->text(), QString());
+        page.findChild<QLineEdit*>("addressLine")->setEnabled(true);
+        type(page, "addressLine", "typed.example.id");
+        QCOMPARE(model(page)->index(1, 1).data().toString(), QString("third.example.id"));
     }
 };
 

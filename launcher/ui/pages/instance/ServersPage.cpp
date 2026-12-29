@@ -120,21 +120,22 @@ class ServersModel : public QAbstractListModel {
     }
     virtual ~ServersModel() = default;
 
-    void observe()
+    Q_INVOKABLE void observe()
     {
         if (m_observed) {
             return;
         }
         m_observed = true;
 
-        if (!m_loaded) {
+        // The game writes the file too, and nothing watches it while the page is closed.
+        if (!m_dirty) {
             load();
         }
 
         updateFSObserver();
     }
 
-    void unobserve()
+    Q_INVOKABLE void unobserve()
     {
         if (!m_observed) {
             return;
@@ -525,6 +526,7 @@ ServersPage::ServersPage(BaseInstance* inst, QWidget* parent) : QMainWindow(pare
     connect(ui->addressLine, &QLineEdit::textEdited, this, &ServersPage::addressEdited);
     connect(ui->resourceComboBox, &QComboBox::currentIndexChanged, this, &ServersPage::resourceIndexChanged);
     connect(m_model, &QAbstractItemModel::rowsRemoved, this, &ServersPage::rowsRemoved);
+    connect(m_model, &QAbstractItemModel::modelReset, this, &ServersPage::modelReset);
 
     m_locked = m_inst->isRunning();
     if (m_locked) {
@@ -598,6 +600,20 @@ void ServersPage::rowsRemoved([[maybe_unused]] const QModelIndex& parent, int fi
         // current was past the removal
         int count = last - first + 1;
         currentServer -= count;
+    }
+}
+
+// The view drops its current row in a reset without a signal, and the row can hold another server now.
+void ServersPage::modelReset()
+{
+    const int row = currentServer;
+    currentServer = -1;
+    const auto* server = m_model->at(row);
+    if (server && server->m_name == ui->nameLine->text() && server->m_address == ui->addressLine->text()) {
+        ui->serversView->selectionModel()->setCurrentIndex(
+            m_model->index(row), QItemSelectionModel::SelectCurrent | QItemSelectionModel::Clear | QItemSelectionModel::Rows);
+    } else {
+        updateState();
     }
 }
 
