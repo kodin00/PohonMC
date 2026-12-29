@@ -338,6 +338,8 @@ std::unique_ptr<MinecraftInstance> ModrinthCreationTask::createInstance()
     auto ensureMetadataTask = makeShared<EnsureMetadataTask>(resources, folder, ModPlatform::ResourceProvider::MODRINTH);
     connect(ensureMetadataTask.get(), &Task::succeeded, this, [&endedWell]() { endedWell = true; });
     connect(ensureMetadataTask.get(), &Task::finished, &ensureMetaLoop, &QEventLoop::quit);
+    // EnsureMetadataTask does not emit anything once it is aborted
+    connect(this, &Task::aborted, &ensureMetaLoop, &QEventLoop::quit);
     connect(ensureMetadataTask.get(), &Task::progress, [this](qint64 current, qint64 total) {
         setDetails(tr("%1 out of %2 complete").arg(current).arg(total));
         setProgress(current, total);
@@ -354,6 +356,10 @@ std::unique_ptr<MinecraftInstance> ModrinthCreationTask::createInstance()
         delete resource;
     }
     resources.clear();
+
+    if (!isRunning()) {
+        return nullptr;
+    }
 
     // Update information of the already installed instance, if any.
     if (m_instance && endedWell) {

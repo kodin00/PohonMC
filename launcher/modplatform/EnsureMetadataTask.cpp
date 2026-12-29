@@ -81,6 +81,8 @@ bool EnsureMetadataTask::abort()
 {
     // Prevent sending signals to a dead object
     disconnect(this, 0, 0, 0);
+    // The owner may delete the resources now, even if a request is still running
+    m_resources.clear();
 
     if (m_currentTask)
         return m_currentTask->abort();
