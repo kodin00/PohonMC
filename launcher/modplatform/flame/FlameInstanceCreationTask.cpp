@@ -245,6 +245,11 @@ QString FlameCreationTask::getVersionForLoader(QString uid, QString loaderType, 
                 task->start();
 
             loadVersionLoop.exec();
+
+            // aborted while waiting
+            if (!isRunning()) {
+                return {};
+            }
         }
 
         for (auto version : vlist->versions()) {
