@@ -276,7 +276,6 @@ void World::readFromZip(const QFileInfo& file)
             m_containerOffsetPath = filePath.chopped(levelDat.length());
             m_levelDatTime = file->dateTime();
             loadFromLevelDat(file->readAll());
-            m_isValid = true;
             stop = true;
         }
         return true;

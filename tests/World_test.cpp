@@ -155,6 +155,18 @@ class WorldTest : public QObject {
         QCOMPARE(installed.name(), QString("New name"));
     }
 
+    void test_zipWithUnreadableLevelDatIsInvalid()
+    {
+        QTemporaryDir tmp;
+        const auto zipPath = tmp.filePath("world.zip");
+        MMCZip::ArchiveWriter zip(zipPath);
+        QVERIFY(zip.open());
+        QVERIFY(zip.addFile("level.dat", QByteArray("this is not NBT data")));
+        QVERIFY(zip.close());
+
+        QVERIFY(!World{ QFileInfo(zipPath) }.isValid());
+    }
+
     void test_failedZipInstallLeavesNothingBehind()
     {
         QTemporaryDir tmp;
