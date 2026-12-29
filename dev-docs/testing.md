@@ -81,7 +81,7 @@ The tests run on Linux, macOS and Windows, but a pull request only runs them on 
 - Avoid POSIX-only calls and paths such as `/dev`, or guard them with `#ifdef`.
 - Use `QSKIP` with the reason when a platform cannot do what the test needs. `tests/DataMigration_test.cpp` does this for file permissions.
 - Do not depend on timing tighter than several seconds. CI disks and runners can be slow.
-- Do not reach the network. A test must not fail because a remote server is slow or down.
+- Do not contact remote servers. A test must not fail because a server is slow or down.
 
 ## What a test cannot use: the `Application` object
 
@@ -100,7 +100,7 @@ if (auto* app = APPLICATION_DYN) {
 }
 ```
 
-This rules out testing anything which reads settings or accounts from the application, including most dialogs. Network requests are affected too: inside `Launcher_logic`, `Net::NetRequest` asks the application for the user agent when it starts.
+This rules out testing anything which reads settings or accounts from the application, including most dialogs. Network requests are affected too: inside `Launcher_logic`, `Net::NetRequest` asks the application for the user agent when it starts, because that library is compiled with `LAUNCHER_APPLICATION`. The updater compiles the same network sources without that definition, and a test which needs real requests has to do the same.
 
 To make logic testable, put it in a function which takes what it needs as arguments. `DataMigration::decideLegacyDataAction` (paths in, decision out) and `SharePack::parseManifest` (bytes in, result out) are examples.
 
