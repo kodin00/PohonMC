@@ -22,6 +22,10 @@ jobs:
           submodules: true
           persist-credentials: false
 
+      # Reads README.md and docs/. The Node of the runner image is enough, and it fails before the long build.
+      - name: Check the website
+        run: node --test scripts/website.test.mjs
+
       - name: Set up build dependencies
         uses: ./.github/actions/setup-dependencies
         with:
