@@ -103,7 +103,13 @@ The launcher does not know any versions itself. It reads them from a metadata se
 
 Each is a `Meta::BaseEntity`. The local copy is in `meta/` in the data directory and is checked against the SHA-256 from the level above. The address of the server is `BuildConfig.META_URL`, or the user's setting `MetaURLOverride`.
 
-`Meta::Index::loadVersion` loads one version with everything above it. When the launcher is offline, or when the setting `MetaRefreshOnLaunch` is off, it uses the local copy of the version if possible. A missing local copy is the usual reason why an instance which was never started cannot be launched offline.
+`Meta::Index::loadVersion` loads one version. How much it asks the server depends on the mode and on the setting `MetaRefreshOnLaunch`:
+
+- Online, with the setting on: it first loads the index and the list of the uid, then the version. The local copy of the version is used when its checksum is the one in the list.
+- Online, with the setting off: it does not load the index and the list. Without the list there is no checksum, so it still asks the server whether the file of the version has changed. **It fails when the server cannot be reached, even if there is a local copy.**
+- Offline: it uses the local copy.
+
+A missing local copy is the usual reason why an instance which was never started cannot be launched offline.
 
 Get the index with `APPLICATION->metadataIndex()`.
 
