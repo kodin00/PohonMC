@@ -299,7 +299,10 @@ bool World::install(const QString& to, const QString& name)
         ok = MMCZip::extractSubDir(&zip, m_containerOffsetPath, finalPath).has_value();
     } else if (m_containerFile.isDir()) {
         QString from = m_containerFile.filePath();
-        ok = FS::copy(from, finalPath)();
+        FS::copy folderCopy(from, finalPath);
+        // A running game keeps this file locked, which makes it unreadable on Windows. The game creates a new one for the copy.
+        folderCopy.matcher(Filters::equals("session.lock"));
+        ok = folderCopy();
     }
 
     if (!ok) {

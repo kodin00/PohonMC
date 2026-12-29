@@ -8,6 +8,9 @@
 #include "settings/INISettingsObject.h"
 #include "tasks/Task.h"
 
+// A running game keeps the lock file of its open world locked, which makes it unreadable on Windows. The game creates a new one for a copy.
+static const QString s_worldLockRegex = "(^|/)session[.]lock$";
+
 InstanceCopyTask::InstanceCopyTask(BaseInstance* origInstance, const InstanceCopyPrefs& prefs)
 {
     m_origInstance = origInstance;
@@ -23,6 +26,12 @@ InstanceCopyTask::InstanceCopyTask(BaseInstance* origInstance, const InstanceCop
         if (!filters.isEmpty())
             filters += "|";
         filters += "instance.cfg";
+    }
+    if (m_useClone || !(m_useLinks || m_useHardLinks)) {
+        // Linked worlds are shared, so they have to share the lock file as well
+        if (!filters.isEmpty())
+            filters += "|";
+        filters += s_worldLockRegex;
     }
 
     qDebug() << "CopyFilters:" << filters;
@@ -64,6 +73,7 @@ void InstanceCopyTask::executeTask()
 
                 savesCopy = std::make_unique<FS::copy>(FS::PathCombine(m_origInstance->gameRoot(), "saves"),
                                                        FS::PathCombine(staging_mc_dir, "saves"));
+                savesCopy->matcher(Filters::regexp(QRegularExpression(s_worldLockRegex)));
                 (*savesCopy)(true);
                 setProgress(0, savesCopy->totalCopied());
                 connect(savesCopy.get(), &FS::copy::fileCopied, [this](QString src) { setProgress(m_progress + 1, m_progressTotal); });

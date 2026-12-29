@@ -189,6 +189,23 @@ class WorldTest : public QObject {
         QCOMPARE(entries(saves), QStringList{});
     }
 
+    // The running game keeps session.lock locked, which makes it unreadable on Windows
+    void test_folderInstallLeavesOutLock()
+    {
+        QTemporaryDir tmp;
+        const auto source = tmp.filePath("source");
+        const auto saves = tmp.filePath("saves");
+        createWorld(source, "Original");
+        FS::write(FS::PathCombine(source, "session.lock"), "lock");
+        FS::write(FS::PathCombine(source, "region/r.0.0.mca"), "region");
+
+        World world{ QFileInfo(source) };
+        QVERIFY(world.install(saves));
+        QCOMPARE(entries(FS::PathCombine(saves, "Original")), QStringList({ "level.dat", "region" }));
+        QVERIFY(QFile::exists(FS::PathCombine(saves, "Original", "region/r.0.0.mca")));
+        QVERIFY(QFile::exists(FS::PathCombine(source, "session.lock")));
+    }
+
     void test_rename()
     {
         QTemporaryDir saves;
