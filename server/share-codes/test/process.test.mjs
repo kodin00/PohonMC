@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { closeSync, copyFileSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { Database } from 'node:sqlite';
 import { test } from 'node:test';
 import { databasePath } from '../store.mjs';
 import { SERVICE_TOKEN, fixture, storedRows, temporaryDirectory } from './helpers.mjs';
@@ -187,6 +188,20 @@ test('bad settings and an unusable database stop the start', async t => {
     writeFileSync(databasePath(dataDir), 'this is not a database'.repeat(100));
     for (const env of [{ PORT: 'x' }, { PORT: '70000' }, { SHARE_MAX_STORAGE_MB: '0' }, { SHARE_MAX_STORAGE_MB: '1.5' }, {}])
         await assert.rejects(start(t, dataDir, env), /exited with 1/);
+});
+
+test('the start log says why the database cannot be opened', async t => {
+    const newer = temporaryDirectory(t);
+    const database = new Database(databasePath(newer));
+    database.exec('PRAGMA user_version = 2');
+    database.close();
+    await assert.rejects(start(t, newer), /exited with 1: .*Could not open the database.*"reason":"Unsupported database version 2"/);
+
+    const damaged = temporaryDirectory(t);
+    writeFileSync(databasePath(damaged), 'this is not a database'.repeat(100));
+    await assert.rejects(start(t, damaged), /"reason":"file is not a database"/);
+
+    await assert.rejects(start(t, join(damaged, 'missing')), /"code":"ENOENT".*"reason":"ENOENT: [^"]*missing/);
 });
 
 test('the health check follows the service', async t => {

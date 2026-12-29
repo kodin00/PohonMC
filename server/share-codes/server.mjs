@@ -34,7 +34,8 @@ function openStore(dataDir, maxBytes) {
         }
         return new ShareStore(databasePath(dataDir), { maxBytes });
     } catch (error) {
-        log('Could not open the database', describeError(error));
+        // No request has arrived yet, so the message cannot quote input, and it is what says why.
+        log('Could not open the database', { ...describeError(error), reason: error.message });
         process.exit(1);
     }
 }

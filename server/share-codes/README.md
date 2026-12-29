@@ -138,7 +138,7 @@ Codes made after the backup are gone, and server codes deleted after it are back
 2. Set the new `sha-` tag and run `docker compose up --detach share-codes`.
 3. Check that the container becomes healthy.
 
-To go back, set the old tag. The database carries a version number, and a service that does not know the version refuses to start instead of guessing; then restore the backup from step 1.
+To go back, set the old tag. The database carries a version number, and a service that does not know the version refuses to start instead of guessing (the log says `Unsupported database version`); then restore the backup from step 1.
 
 Dependabot proposes new builds of the pinned Node image. Merging one publishes a new image, which still has to be rolled out.
 
