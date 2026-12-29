@@ -450,6 +450,7 @@ void WorldListPage::on_actionCopy_triggered()
     if (ok && name.length() > 0) {
         if (!world.install(m_worlds->dir().absolutePath(), name)) {
             qWarning() << "Failed to copy world" << world.folderName();
+            QMessageBox::warning(this, tr("Copy World"), tr("The world \"%1\" could not be copied.").arg(world.name()));
         }
     }
 }
