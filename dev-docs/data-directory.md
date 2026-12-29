@@ -68,7 +68,7 @@ The launcher does not overwrite an account list or a group file which it could n
 
 A number in brackets follows when the name is taken, as in `accounts.json.broken(1)`. When the file cannot be renamed, nothing is saved. The launcher never reads these files again, so whoever wants the content back must repair it by hand. An account list of an unknown format version is renamed to `accounts-old.json` as soon as it is read, and holds tokens too.
 
-The user can move `instances`, `mods`, `icons`, `skins` and `java` with the settings `InstanceDir`, `CentralModsDir`, `IconsDir`, `SkinsDir` and `JavaDir`. Always read the setting. A path which you build from the name `instances` is wrong for these users. While an instance runs, a change of `InstanceDir` is only saved. The launcher uses the new folder from the next start on.
+The user can move `instances`, `mods`, `icons`, `skins` and `java` with the settings `InstanceDir`, `CentralModsDir`, `IconsDir`, `SkinsDir` and `JavaDir`. Always read the setting. A path which you build from the name `instances` is wrong for these users. While an instance runs, a change of `InstanceDir` is only saved and `InstanceList` stays in the old folder. The setting then does not name the folder in use, until the next start or until it is changed again while no instance runs. `InstanceList` also stays in the old folder when the new one cannot be created.
 
 ## Settings
 
