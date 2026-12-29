@@ -50,7 +50,9 @@ set(NET_TEST_SOURCES
     net/Logging.cpp
     net/NetJob.cpp
     net/NetRequest.cpp
+    net/PasteUpload.cpp
     net/Upload.cpp
+    logs/AnonymizeLog.cpp
     tasks/ConcurrentTask.cpp
     tasks/Task.cpp
     DesktopServices.cpp

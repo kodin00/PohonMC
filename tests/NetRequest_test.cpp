@@ -26,6 +26,7 @@
 #include <QTest>
 
 #include <net/Download.h>
+#include <net/PasteUpload.h>
 #include <net/Upload.h>
 
 #include "HttpTestServer.h"
@@ -269,6 +270,28 @@ class NetRequestTest : public QObject {
         QCOMPARE(request->getState(), Task::State::Failed);
         QCOMPARE(request->failReason(), request->errorString());
         QVERIFY(!QFile::exists(dir.filePath("file")));
+    }
+
+    void test_logUploadKeepsText()
+    {
+        const QString log = QString::fromUtf8("-XX:+UseG1GC a%20b & c=d \xC3\xA9\n1.20.1+build.10");
+        HttpTestServer server([](const HttpTestServer::Request&) {
+            return HttpTestServer::response("200 OK", {}, "{\"success\":true,\"url\":\"https://example.com/abc\"}");
+        });
+        PasteUpload upload(log, server.url("").toString(), PasteUpload::Mclogs);
+        upload.setNetwork(&m_network);
+
+        run(upload);
+
+        QVERIFY2(upload.wasSuccessful(), qPrintable(upload.failReason()));
+        QCOMPARE(upload.pasteLink(), QString("https://example.com/abc"));
+        QCOMPARE(server.requests.size(), 1);
+        // decode the body like a server decodes a form
+        auto body = server.requests.first().body;
+        QVERIFY(body.startsWith("content="));
+        QVERIFY(!body.contains('&'));
+        const auto received = QByteArray::fromPercentEncoding(body.mid(8).replace('+', ' '));
+        QCOMPARE(QString::fromUtf8(received), log);
     }
 };
 
