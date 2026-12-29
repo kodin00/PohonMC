@@ -154,9 +154,9 @@ flowchart TD
 `launcher/DataMigrationTask.cpp` holds two lists of paths:
 
 - `launcherDataFilter`: what all related launchers have in common.
-- `sameLayoutDataFilter`: this list plus `skins/`, `java/`, `catpacks/`, `iconthemes/` and the markers.
+- `sameLayoutDataFilter`: this list plus `skins/`, `java/`, `catpacks/`, `iconthemes/`, `translations/` and the markers.
 
-Everything which is not listed is left behind. Caches are left out on purpose.
+Everything which is not listed is left behind. Caches are left out on purpose. The translations can be downloaded again too, but the launcher does not do that on its own, and the copied settings name the language in use. Without them it would fall back to English.
 
 **When you store something new in the data directory which cannot be downloaded again, add it to `sameLayoutDataFilter`** and to `tests/DataMigration_test.cpp`. Otherwise it is lost without a message when a user's data is copied.
 
