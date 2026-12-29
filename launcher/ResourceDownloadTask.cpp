@@ -26,6 +26,7 @@
 #include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/mod/ModFolderModel.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 
 #include "minecraft/mod/ShaderPackFolderModel.h"
@@ -115,6 +116,11 @@ void ResourceDownloadTask::downloadSucceeded()
 
     if (oldName.isEmpty() || oldFilename == m_pack_version.fileName) {
         return;
+    }
+
+    if (dynamic_cast<ModFolderModel*>(m_pack_model) != nullptr &&
+        !ModFolderModel::moveServerRequirement(m_pack_model->dir(), oldFilename, getFilename())) {
+        emit logWarning(tr("Failed to keep the server requirement of '%1' for '%2'").arg(oldFilename, getFilename()));
     }
 
     m_pack_model->uninstallResource(oldFilename, true);

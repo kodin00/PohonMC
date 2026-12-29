@@ -126,6 +126,20 @@ bool ModFolderModel::setServerRequirements(const QDir& modsDir, const QMap<QStri
     return file.write(data) == data.size() && file.commit();
 }
 
+bool ModFolderModel::moveServerRequirement(const QDir& modsDir, const QString& oldFileName, const QString& newFileName)
+{
+    const auto values = readServerRequirements(modsDir);
+    const auto requirement = serverRequirementIn(values, oldFileName);
+    if (requirement == "unknown" || serverRequirementKey(oldFileName) == serverRequirementKey(newFileName)) {
+        return true;
+    }
+    QMap<QString, QString> changes{ { oldFileName, "unknown" } };
+    if (serverRequirementIn(values, newFileName) == "unknown") {
+        changes.insert(newFileName, requirement);
+    }
+    return setServerRequirements(modsDir, changes);
+}
+
 void ModFolderModel::refreshServerRequirements()
 {
     const auto values = readServerRequirements(m_dir);
