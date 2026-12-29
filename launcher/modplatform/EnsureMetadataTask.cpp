@@ -129,7 +129,10 @@ void EnsureMetadataTask::executeTask()
             emitFail(resource.value(), resource.key(), RemoveFromList::No);
         m_resources.clear();
 
-        emitSucceeded();
+        // a failed request has already ended the task
+        if (isRunning()) {
+            emitSucceeded();
+        }
     };
 
     connect(version_task.get(), &Task::finished, this, [this, invalidade_leftover] {
