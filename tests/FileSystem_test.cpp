@@ -1,4 +1,7 @@
+#include <QDataStream>
 #include <QDir>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -95,6 +98,45 @@ class ReadOnlyFolder {
     QString m_path;
     bool m_enforced = false;
 };
+
+// Sends the message over a local socket a few bytes at a time, and expects the reader to succeed only after the last piece.
+template <typename Reader>
+auto receiveInPieces(const QByteArray& message, Reader read) -> decltype(read(std::declval<QDataStream&>()))
+{
+    QLocalServer server;
+    QLocalSocket receiver;
+    if (!server.listen("FileSystemTest_" + StringUtils::getRandomAlphaNumeric())) {
+        return {};
+    }
+    receiver.connectToServer(server.serverName());
+    if (!receiver.waitForConnected(30000) || (!server.hasPendingConnections() && !server.waitForNewConnection(30000))) {
+        return {};
+    }
+    auto* sender = server.nextPendingConnection();
+
+    constexpr qsizetype pieceSize = 11;
+    for (qsizetype sent = 0; sent < message.size();) {
+        const auto piece = message.mid(sent, pieceSize);
+        sender->write(piece);
+        sender->flush();
+        sent += piece.size();
+        if (!QTest::qWaitFor([&receiver, sent] { return receiver.bytesAvailable() >= sent; }, 10000)) {
+            qWarning() << "The reader consumed a part of an incomplete message";
+            return {};
+        }
+        // like in the launcher, there is a new stream for every piece
+        QDataStream in(&receiver);
+        const auto result = read(in);
+        if (sent == message.size()) {
+            return result;
+        }
+        if (result) {
+            qWarning() << "The reader accepted an incomplete message";
+            return {};
+        }
+    }
+    return {};
+}
 
 class FileSystemTest : public QObject {
     Q_OBJECT
@@ -437,6 +479,42 @@ class FileSystemTest : public QObject {
         link.runPrivileged();
         QVERIFY(finished.count() > 0 || finished.wait(30000));
         QCOMPARE(finished.first().first().toBool(), false);
+    }
+
+    void test_linkHelperMessage_inSmallPieces()
+    {
+        const FS::LinkPair pair{ "/instances/source/mods/some mod.jar", "/instances/target/mods/some mod.jar" };
+        QByteArray pairsMessage;
+        {
+            QDataStream out(&pairsMessage, QIODevice::WriteOnly);
+            // the size counts characters, so it is smaller than the number of bytes that follow
+            out << quint32(sizeof(quint32) + 2 * (pair.src.size() + pair.dst.size())) << quint32(2);
+            out << pair.src << pair.dst << pair.dst << pair.src;
+        }
+        const auto pairs = receiveInPieces(pairsMessage, &FS::readLinkPairs);
+        QVERIFY(pairs.has_value());
+        QCOMPARE(pairs->size(), 2);
+        QCOMPARE(pairs->first().src, pair.src);
+        QCOMPARE(pairs->first().dst, pair.dst);
+        QCOMPARE(pairs->last().src, pair.dst);
+        QCOMPARE(pairs->last().dst, pair.src);
+
+        const QString error = "A required privilege is not held by the client.";
+        QByteArray resultsMessage;
+        {
+            QDataStream out(&resultsMessage, QIODevice::WriteOnly);
+            out << quint32(3 * sizeof(quint32) + 2 * (pair.src.size() + pair.dst.size()) + error.size()) << quint32(2);
+            out << pair.src << pair.dst << QString() << quint32(0);
+            out << pair.dst << pair.src << error << quint32(1314);
+        }
+        const auto results = receiveInPieces(resultsMessage, &FS::readLinkResults);
+        QVERIFY(results.has_value());
+        QCOMPARE(results->size(), 2);
+        QCOMPARE(results->first().src, pair.src);
+        QCOMPARE(results->first().err_value, 0);
+        QCOMPARE(results->last().dst, pair.src);
+        QCOMPARE(results->last().err_msg, error);
+        QCOMPARE(results->last().err_value, 1314);
     }
 
     void test_getDesktop() { QCOMPARE(FS::getDesktopDir(), QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)); }

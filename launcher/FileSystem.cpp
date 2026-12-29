@@ -503,6 +503,44 @@ bool create_link::make_links()
     return true;
 }
 
+std::optional<QList<LinkPair>> readLinkPairs(QDataStream& in)
+{
+    in.startTransaction();
+    quint32 blockSize = 0;  // counts characters instead of bytes, so it can not tell whether everything has arrived
+    quint32 count = 0;
+    in >> blockSize >> count;
+    QList<LinkPair> pairs;
+    for (quint32 i = 0; i < count && in.status() == QDataStream::Ok; i++) {
+        LinkPair pair;
+        in >> pair.src >> pair.dst;
+        pairs.append(pair);
+    }
+    if (!in.commitTransaction()) {
+        return {};
+    }
+    return pairs;
+}
+
+std::optional<QList<LinkResult>> readLinkResults(QDataStream& in)
+{
+    in.startTransaction();
+    quint32 blockSize = 0;  // see readLinkPairs
+    quint32 count = 0;
+    in >> blockSize >> count;
+    QList<LinkResult> results;
+    for (quint32 i = 0; i < count && in.status() == QDataStream::Ok; i++) {
+        LinkResult result{};
+        qint32 err = 0;
+        in >> result.src >> result.dst >> result.err_msg >> err;
+        result.err_value = err;
+        results.append(result);
+    }
+    if (!in.commitTransaction()) {
+        return {};
+    }
+    return results;
+}
+
 void create_link::runPrivileged(const QString& offset)
 {
     m_linked = 0;  // reset counter
@@ -539,37 +577,17 @@ void create_link::runPrivileged(const QString& offset)
         connect(clientConnection, &QLocalSocket::disconnected, clientConnection, &QLocalSocket::deleteLater);
 
         connect(clientConnection, &QLocalSocket::readyRead, this, [this, clientConnection]() {
-            QDataStream in;
-            quint32 blockSize = 0;
-            in.setDevice(clientConnection);
-
             qDebug() << "Reading path results from client";
             qDebug() << "bytes available" << clientConnection->bytesAvailable();
 
-            // Relies on the fact that QDataStream serializes a quint32 into
-            // sizeof(quint32) bytes
-            if (clientConnection->bytesAvailable() < (int)sizeof(quint32))
-                return;
-            qDebug() << "reading block size";
-            in >> blockSize;
+            QDataStream in(clientConnection);
+            const auto results = readLinkResults(in);
+            if (!results) {
+                return;  // wait for the rest
+            }
+            qDebug() << "numResults" << results->size();
 
-            qDebug() << "blocksize is" << blockSize;
-            qDebug() << "bytes available" << clientConnection->bytesAvailable();
-            if (clientConnection->bytesAvailable() < blockSize || in.atEnd())
-                return;
-
-            quint32 numResults;
-            in >> numResults;
-            qDebug() << "numResults" << numResults;
-
-            for (quint32 i = 0; i < numResults; i++) {
-                FS::LinkResult result;
-                in >> result.src;
-                in >> result.dst;
-                in >> result.err_msg;
-                qint32 err_value;
-                in >> err_value;
-                result.err_value = err_value;
+            for (const auto& result : *results) {
                 if (result.err_value) {
                     qDebug() << "privileged link fail" << result.src << "to" << result.dst << "code" << result.err_value << result.err_msg;
                     emit linkFailed(result.src, result.dst, result.err_msg, result.err_value);

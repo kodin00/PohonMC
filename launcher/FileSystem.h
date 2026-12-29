@@ -40,8 +40,10 @@
 #include "Exception.h"
 #include "Filter.h"
 
+#include <optional>
 #include <system_error>
 
+#include <QDataStream>
 #include <QDir>
 #include <QFlags>
 #include <QLocalServer>
@@ -167,6 +169,14 @@ struct LinkResult {
     QString err_msg;
     int err_value;
 };
+
+/**
+ * @brief Read a message of the elevated link helper protocol
+ * @param in stream on the connection, positioned at the start of the message
+ * @return the contents, or nothing as long as the message has not arrived completely. Nothing is consumed in that case.
+ */
+std::optional<QList<LinkPair>> readLinkPairs(QDataStream& in);
+std::optional<QList<LinkResult>> readLinkResults(QDataStream& in);
 
 class ExternalLinkFileProcess : public QThread {
     Q_OBJECT
