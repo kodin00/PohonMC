@@ -16,8 +16,11 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QDateTime>
+#include <QLocale>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -144,6 +147,47 @@ class NetRequestTest : public QObject {
         QCOMPARE(failed.count(), 1);
         QVERIFY2(request->failReason().contains("Rate Limited"), qPrintable(request->failReason()));
         QCOMPARE(failed.first().first().toString(), request->failReason());
+    }
+
+    void test_rateLimitDate_data()
+    {
+        QTest::addColumn<QByteArray>("timeZone");
+        QTest::addColumn<int>("offset");
+        QTest::addColumn<int>("minimumWait");
+
+        QTest::newRow("east of UTC") << QByteArray("WIB-7") << 4 << 1000;
+        QTest::newRow("west of UTC") << QByteArray("EST5") << 4 << 1000;
+        QTest::newRow("in the past") << QByteArray("UTC0") << -100 << 0;
+    }
+
+    void test_rateLimitDate()
+    {
+        QFETCH(QByteArray, timeZone);
+        QFETCH(int, offset);
+        QFETCH(int, minimumWait);
+
+        const bool hadTimeZone = qEnvironmentVariableIsSet("TZ");
+        const auto oldTimeZone = qgetenv("TZ");
+        const auto restore = qScopeGuard([&] { hadTimeZone ? qputenv("TZ", oldTimeZone) : qunsetenv("TZ"); });
+        qputenv("TZ", timeZone);
+
+        int answered = 0;
+        HttpTestServer server([&answered, offset](const HttpTestServer::Request&) {
+            if (answered++ > 0) {
+                return HttpTestServer::response("200 OK");
+            }
+            const auto date = QLocale::c().toString(QDateTime::currentDateTimeUtc().addSecs(offset), "ddd, dd MMM yyyy HH:mm:ss 'GMT'");
+            return HttpTestServer::response("429 Too Many Requests", { "Retry-After: " + date.toLatin1() });
+        });
+        auto [request, response] = Net::Download::makeByteArray(server.url("/limited"));
+        request->setNetwork(&m_network);
+        request->enableAutoRetry(true);
+
+        run(*request);
+
+        QVERIFY2(request->wasSuccessful(), qPrintable(request->failReason()));
+        QCOMPARE(server.requests.size(), 2);
+        QCOMPARE_GE(server.requests[1].receivedAt - server.requests[0].receivedAt, minimumWait);
     }
 };
 

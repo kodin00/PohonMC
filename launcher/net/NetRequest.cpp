@@ -43,6 +43,7 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QNetworkReply>
+#include <QTimeZone>
 #include <QUrl>
 #include <cstdint>
 #include <memory>
@@ -187,13 +188,14 @@ void NetRequest::downloadError(QNetworkReply::NetworkError error)
             auto retryAfter = m_reply->rawHeader("Retry-After");
             if (retryAfter.trimmed().endsWith("GMT")) /* HTTP Date format */ {
                 auto afterTimestamp = QDateTime::fromString(QString::fromUtf8(retryAfter.trimmed()), "ddd, dd MMM yyyy HH:mm:ss 'GMT'");
-                auto now = QDateTime::currentDateTime();
+                afterTimestamp.setTimeZone(QTimeZone::UTC);
+                auto now = QDateTime::currentDateTimeUtc();
                 delay = now.secsTo(afterTimestamp);
             } else {
                 delay = retryAfter.toLong();
             }
         }
-        handleAutoRetry(delay);
+        handleAutoRetry(qMax<int64_t>(delay, 0));
     } else {
         if (m_options & Option::AcceptLocalFiles) {
             if (m_sink->hasLocalData()) {
