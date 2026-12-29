@@ -166,7 +166,7 @@ test('the documented restore refuses a backup which the service cannot use and k
     assert.equal(await backup(t, dataDir, file), 0);
     await stop(child, 'SIGTERM');
 
-    const [, command] = /sh -c \\\n  '(cat > \/data\/backup-restore\.db[^']*)'/.exec(readFileSync(new URL('README.md', root), 'utf8'));
+    const [, command] = /sh -c \\\n  '(umask 077 && cat > \/data\/backup-restore\.db[^']*)'/.exec(readFileSync(new URL('README.md', root), 'utf8'));
     assert.ok(readFileSync(new URL('test/smoke-image.sh', root), 'utf8').includes(command), 'smoke-image.sh runs another restore');
     const restore = input => spawnSync('sh', ['-c', command.replaceAll('/data/', `${dataDir}/`)], {
         input, env: { PATH: `${dirname(process.execPath)}:${process.env.PATH}` },
@@ -195,6 +195,7 @@ test('the documented restore refuses a backup which the service cannot use and k
     await stop(refused.child, 'SIGTERM');
 
     assert.equal(restore(whole), 0);
+    assert.equal(statSync(databasePath(dataDir)).mode & 0o777, 0o600);
     const second = await start(t, dataDir);
     assert.equal(await read(second.base, kept.code), fixture('v2-full'));
     await stop(second.child, 'SIGTERM');

@@ -116,7 +116,7 @@ To restore, stop the service, replace the database together with its write-ahead
 ```sh
 docker compose stop share-codes
 docker compose run --rm --no-deps -T share-codes sh -c \
-  'cat > /data/backup-restore.db &&
+  'umask 077 && cat > /data/backup-restore.db &&
    node -e "
      const { Database } = require(\"node:sqlite\");
      const copy = new Database(\"/data/backup-restore.db\", { readOnly: true });

@@ -67,7 +67,7 @@ fi
 echo "Made a backup and stopped cleanly"
 
 # The restore of README.md.
-restore_script='cat > /data/backup-restore.db &&
+restore_script='umask 077 && cat > /data/backup-restore.db &&
    node -e "
      const { Database } = require(\"node:sqlite\");
      const copy = new Database(\"/data/backup-restore.db\", { readOnly: true });
