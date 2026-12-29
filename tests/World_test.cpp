@@ -228,6 +228,29 @@ class WorldTest : public QObject {
         QVERIFY(!world.rename(QString(300, 'x')));
         QCOMPARE(entries(saves.path()), QStringList{ "Old" });
     }
+
+    void test_deleteWorldsKeepsFailedRows()
+    {
+        QTemporaryDir saves;
+        for (const auto* name : { "A", "B", "C" }) {
+            createWorld(saves.filePath(name), name);
+        }
+        WorldList list(saves.path(), nullptr);
+        QVERIFY(list.update());
+        QCOMPARE(list.size(), size_t(3));
+
+        // An invalid world refuses to be destroyed.
+        list[1] = World{ QFileInfo(saves.filePath("missing")) };
+        QVERIFY(!list.deleteWorlds(0, 2));
+        QCOMPARE(list.size(), size_t(1));
+        QCOMPARE(list.allWorlds().at(0).folderName(), QString("missing"));
+        QCOMPARE(entries(saves.path()), QStringList{ "B" });
+
+        QVERIFY(list.update());
+        QVERIFY(list.deleteWorlds(0, 0));
+        QVERIFY(list.empty());
+        QCOMPARE(entries(saves.path()), QStringList{});
+    }
 };
 
 QTEST_GUILESS_MAIN(WorldTest)

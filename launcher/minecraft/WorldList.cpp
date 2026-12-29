@@ -151,15 +151,12 @@ bool WorldList::deleteWorldInFolder(const QString& folderName)
 
 bool WorldList::deleteWorlds(int first, int last)
 {
-    for (int i = first; i <= last; i++) {
-        World& m = m_worlds[i];
-        m.destroy();
+    bool ok = true;
+    // Backwards, so that removed rows do not shift the remaining ones.
+    for (int i = last; i >= first; i--) {
+        ok = deleteWorld(i) && ok;
     }
-    beginRemoveRows(QModelIndex(), first, last);
-    m_worlds.erase(m_worlds.begin() + first, m_worlds.begin() + last + 1);
-    endRemoveRows();
-    emit changed();
-    return true;
+    return ok;
 }
 
 bool WorldList::resetIcon(int row)
