@@ -166,7 +166,7 @@ test('the documented restore refuses an empty or cut-off backup and keeps the da
     assert.equal(await backup(t, dataDir, file), 0);
     await stop(child, 'SIGTERM');
 
-    const [, command] = /sh -c \\\n  '(cat > \/data\/restore\.db[^']*)'/.exec(readFileSync(new URL('README.md', root), 'utf8'));
+    const [, command] = /sh -c \\\n  '(cat > \/data\/backup-restore\.db[^']*)'/.exec(readFileSync(new URL('README.md', root), 'utf8'));
     assert.ok(readFileSync(new URL('test/smoke-image.sh', root), 'utf8').includes(command), 'smoke-image.sh runs another restore');
     const restore = input => spawnSync('sh', ['-c', command.replaceAll('/data/', `${dataDir}/`)], {
         input, env: { PATH: `${dirname(process.execPath)}:${process.env.PATH}` },
@@ -179,6 +179,10 @@ test('the documented restore refuses an empty or cut-off backup and keeps the da
         assert.notEqual(restore(whole.subarray(0, length)), 0, `restored ${length} of ${whole.length} bytes`);
         assert.deepEqual(readFileSync(databasePath(dataDir)), database);
     }
+    // A backup is as large as the database, so a refused one must not stay in the volume.
+    const refused = await start(t, dataDir);
+    assert.deepEqual(readdirSync(dataDir).filter(name => !name.startsWith('share-codes.db')), []);
+    await stop(refused.child, 'SIGTERM');
 
     assert.equal(restore(whole), 0);
     const second = await start(t, dataDir);
