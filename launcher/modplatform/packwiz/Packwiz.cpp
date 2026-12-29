@@ -156,21 +156,6 @@ void V1::updateModIndex(const QDir& index_dir, Mod& mod)
     auto normalized_fname = indexFileName(mod.slug);
     auto real_fname = getRealIndexName(index_dir, normalized_fname);
 
-    QFile index_file(index_dir.absoluteFilePath(real_fname));
-
-    if (real_fname != normalized_fname)
-        index_file.rename(index_dir.absoluteFilePath(normalized_fname));
-
-    // There's already data on there!
-    // TODO: We should do more stuff here, as the user is likely trying to
-    // override a file. In this case, check versions and ask the user what
-    // they want to do!
-    if (index_file.exists()) {
-        index_file.remove();
-    } else {
-        FS::ensureFilePathExists(index_file.fileName());
-    }
-
     toml::table update;
     switch (mod.provider) {
         case (ModPlatform::ResourceProvider::FLAME):
@@ -204,11 +189,6 @@ void V1::updateModIndex(const QDir& index_dir, Mod& mod)
         mcVersions.push_back(version.toStdString());
     }
 
-    if (!index_file.open(QIODevice::ReadWrite)) {
-        qCritical() << "Could not open file" << normalized_fname << "error:" << index_file.errorString();
-        return;
-    }
-
     toml::array deps;
     for (auto dep : mod.dependencies) {
         auto tbl = toml::table{ { "addonId", dep.addonId.toString().toStdString() },
@@ -219,8 +199,7 @@ void V1::updateModIndex(const QDir& index_dir, Mod& mod)
         deps.push_back(tbl);
     }
 
-    // Put TOML data into the file
-    QTextStream in_stream(&index_file);
+    std::stringstream ss;
     {
         auto tbl = toml::table{ { "name", mod.name.toStdString() },
                                 { "filename", mod.filename.toStdString() },
@@ -239,13 +218,25 @@ void V1::updateModIndex(const QDir& index_dir, Mod& mod)
                                       { "hash", mod.hash.toStdString() },
                                   } },
                                 { "update", toml::table{ { ModPlatform::ProviderCapabilities::name(mod.provider), update } } } };
-        std::stringstream ss;
         ss << tbl;
-        in_stream << QString::fromStdString(ss.str());
     }
 
-    index_file.flush();
-    index_file.close();
+    const auto indexPath = index_dir.absoluteFilePath(normalized_fname);
+    if (real_fname != normalized_fname)
+        QFile::rename(index_dir.absoluteFilePath(real_fname), indexPath);
+    // Saving would write through a link into the instance that this one was copied from.
+    if (QFileInfo(indexPath).isSymLink())
+        QFile::remove(indexPath);
+
+    // There may already be data in there!
+    // TODO: We should do more stuff here, as the user is likely trying to
+    // override a file. In this case, check versions and ask the user what
+    // they want to do!
+    try {
+        FS::write(indexPath, QByteArray::fromStdString(ss.str()));
+    } catch (const Exception& e) {
+        qCritical() << "Could not write mod metadata" << normalized_fname << "error:" << e.cause();
+    }
 }
 
 void V1::deleteModIndex(const QDir& index_dir, QString& mod_slug)

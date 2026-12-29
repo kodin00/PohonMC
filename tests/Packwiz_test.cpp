@@ -92,6 +92,49 @@ class PackwizTest : public QObject {
         QCOMPARE(Packwiz::V1::getIndexForMod(dir, "pohoncasetest").name, QString("New"));
         QVERIFY(!strayFile);
     }
+    void rejectedUpdateKeepsExistingMetadata()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir dir(temp.path());
+        ModPlatform::IndexedPack pack{};
+        pack.provider = ModPlatform::ResourceProvider::FLAME;
+        pack.addonId = 1;
+        pack.slug = "example";
+        pack.name = "Old name that is longer than the new one";
+        ModPlatform::IndexedVersion version{};
+        version.fileName = "example.jar";
+        version.fileId = 2;
+        auto metadata = Packwiz::V1::createModFormat(dir, pack, version);
+        Packwiz::V1::updateModIndex(dir, metadata);
+
+        metadata.file_id = 0;
+        metadata.name = "New";
+        Packwiz::V1::updateModIndex(dir, metadata);
+        auto stored = Packwiz::V1::getIndexForMod(dir, "example");
+        QVERIFY(stored.isValid());
+        QCOMPARE(stored.name, pack.name);
+        QCOMPARE(stored.file_id, 2);
+
+        metadata.file_id = 3;
+        Packwiz::V1::updateModIndex(dir, metadata);
+        stored = Packwiz::V1::getIndexForMod(dir, "example");
+        QVERIFY(stored.isValid());
+        QCOMPARE(stored.name, QString("New"));
+        QCOMPARE(stored.file_id, 3);
+        QCOMPARE(dir.entryList(QDir::Files), QStringList{ "example.pw.toml" });
+#ifdef Q_OS_UNIX
+        // An instance copied with symbolic links gets its own file and leaves the original alone.
+        QTemporaryDir copy;
+        QVERIFY(copy.isValid());
+        const QDir copyDir(copy.path());
+        QVERIFY(QFile::link(dir.absoluteFilePath("example.pw.toml"), copyDir.absoluteFilePath("example.pw.toml")));
+        metadata.file_id = 4;
+        Packwiz::V1::updateModIndex(copyDir, metadata);
+        QCOMPARE(Packwiz::V1::getIndexForMod(copyDir, "example").file_id, 4);
+        QCOMPARE(Packwiz::V1::getIndexForMod(dir, "example").file_id, 3);
+#endif
+    }
     // Files taken from https://github.com/packwiz/packwiz-example-pack
     void loadFromFile_Modrinth()
     {
