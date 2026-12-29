@@ -132,7 +132,7 @@ server/share-codes/test/smoke-image.sh share-codes
 | `build.yml` | Pushes to `develop` and `release-*` which touch code or build files, by hand, and for releases | Builds, tests and packages on Linux, Windows and macOS, x86-64 and ARM. |
 | `nix.yml` | Pushes to `develop` and `release-*` which touch relevant files, tags, by hand | `nix flake check` (formatting and lint) and the Nix package with its tests. |
 | `pages.yml` | Pushes to `develop` which touch `docs/`, by hand | Publishes the website. |
-| `release.yml` | Tags | Builds and drafts a release. |
+| `release.yml` | Tags | Release, see [releasing.md](releasing.md). |
 | `container.yml` | Merge queue, by hand | Development container image. |
 
 The workflows are in `.github/workflows/`.
