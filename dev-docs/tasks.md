@@ -118,7 +118,7 @@ void OuterTask::executeTask()
 | `MultipleOptionsTask` | one after another | at the first success; the rest does not start | when all have failed |
 | `Net::NetJob` | network requests, see [networking.md](networking.md) | when all have succeeded | after its own retries |
 
-Add children with `addTask()` before `start()`. A child which is aborted from outside counts as failed. The groups start their children, so do not start a child yourself. Call `clear()` to use a `ConcurrentTask` a second time, and only when it is not running.
+Add children with `addTask()` before `start()`. A child which is aborted from outside counts as failed. The groups start their children, so do not start a child yourself. They do it through the event loop, so there is a moment between the choice of the next child and its start. A child which is aborted in this moment does not start any more. Call `clear()` to use a `ConcurrentTask` a second time, and only when it is not running.
 
 ## Abort
 
