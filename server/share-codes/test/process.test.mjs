@@ -242,6 +242,18 @@ test('the start log says why the database cannot be opened', async t => {
     await assert.rejects(start(t, join(damaged, 'missing')), /"code":"ENOENT".*"reason":"ENOENT: [^"]*missing/);
 });
 
+test('whitespace around the service token is ignored', async t => {
+    const dataDir = temporaryDirectory(t);
+    // What an env file with Windows line endings can leave.
+    const { child, base } = await start(t, dataDir, { SHARE_SERVICE_TOKEN: ` ${SERVICE_TOKEN}\r` });
+    await create(base, '?kind=server', { Authorization: `Bearer ${SERVICE_TOKEN}` });
+    await stop(child, 'SIGTERM');
+
+    const blank = await start(t, dataDir, { SHARE_SERVICE_TOKEN: ' \r\n' });
+    assert.match(blank.lines.join('\n'), /"serviceToken":"not set"/);
+    await stop(blank.child, 'SIGTERM');
+});
+
 test('the health check follows the service', async t => {
     const { child, port } = await start(t, temporaryDirectory(t));
     const check = async () => (await once(run(t, 'healthcheck.mjs', { PORT: String(port) }), 'close'))[0];

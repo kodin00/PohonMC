@@ -37,7 +37,7 @@ Requests with a valid service token skip the rate limit (30 per 60 s per client 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SHARE_SERVICE_TOKEN` | not set | The bearer token Pohon Craft sends. When unset or empty, every request that needs a token is `401`. |
+| `SHARE_SERVICE_TOKEN` | not set | The bearer token Pohon Craft sends. Whitespace around it is ignored. When unset or empty, every request that needs a token is `401`. |
 | `SHARE_MAX_STORAGE_MB` | `1024` | Size in MiB from which new snapshots are refused with `503`. |
 | `PORT` | `8080` | Port to listen on, on all interfaces. |
 | `DATA_DIR` | `/data` | Directory of the database, `share-codes.db`. The only place the service writes to. |
