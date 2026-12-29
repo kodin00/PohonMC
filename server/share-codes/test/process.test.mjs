@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { closeSync, copyFileSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Database } from 'node:sqlite';
@@ -105,6 +106,24 @@ test('a request in progress is finished before the process stops', async t => {
     assert.equal(response.headers.get('Connection'), 'close');
     assert.deepEqual(await closed, [0, null]);
     assert.equal(storedRows(dataDir).length, 1);
+});
+
+// Waits the 8 seconds the service gives requests in progress. Without the cut, Node would wait for the request timeout.
+test('a client which never finishes its request does not keep the process running', { timeout: 30000 }, async t => {
+    const dataDir = temporaryDirectory(t);
+    const { child, lines, port } = await start(t, dataDir);
+    const socket = connect(port, '127.0.0.1');
+    t.after(() => socket.destroy());
+    // The cut may arrive as a reset.
+    socket.on('error', () => {});
+    const cut = once(socket, 'close');
+    socket.write(`POST ${PATH} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{`);
+    await new Promise(resolve => setTimeout(resolve, 200));
+
+    assert.deepEqual(await stop(child, 'SIGTERM'), [0, null]);
+    await cut;
+    assert.match(lines.at(-1), /"message":"Stopped"/);
+    assert.deepEqual(storedRows(dataDir), []);
 });
 
 test('backup while the service writes, then restore', async t => {
