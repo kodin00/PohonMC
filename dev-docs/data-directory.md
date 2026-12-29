@@ -11,10 +11,12 @@ The launcher keeps everything in one data directory: settings, accounts, instanc
 Do not develop against your real data. A half finished change can damage your instances or your account file.
 
 ```bash
-make run RUN_ARGS="--dir /tmp/pohonmc-dev"
+make run RUN_ARGS="--dir $HOME/pohonmc-dev"
 ```
 
 An explicit directory also skips the question about data from ElyPrismLauncher.
+
+Do not choose a directory in the temporary folder of the system, such as `/tmp`. The launcher then warns at every start with a dialog, and the start waits until someone closes it. The system may also delete the directory with your test instances.
 
 ## Which directory is used
 

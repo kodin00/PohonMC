@@ -111,7 +111,7 @@ See [mod-platforms.md](mod-platforms.md#add-a-source-for-modpacks-only). The pag
 
 The main window appears only after the wizard. To add a page, derive from `BaseWizardPage`, write its condition into `createSetupWizard()`, and make sure that the page itself ends the condition. Otherwise the wizard comes back at every start.
 
-To see the wizard, start with an empty data directory: `make run RUN_ARGS="--dir /tmp/pohonmc-empty"`.
+To see the wizard, start with an empty data directory: `make run RUN_ARGS="--dir $HOME/pohonmc-dev"`. If you have test instances there which you want to keep, rename the directory first.
 
 ## Themes
 

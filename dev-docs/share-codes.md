@@ -127,7 +127,7 @@ Build a launcher which uses it, and run it with its own data directory:
 
 ```sh
 make configure CMAKE_ARGS="-DLauncher_SHARE_CODES_BASE_URL=http://127.0.0.1:8080"
-make run RUN_ARGS="--dir /tmp/pohonmc-dev"
+make run RUN_ARGS="--dir $HOME/pohonmc-dev"
 ```
 
 The address has no slash at the end. It stays in the CMake cache of `build/`. Set it back with another `make configure` before you make a build for others, or remove `build/`.

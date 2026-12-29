@@ -9,7 +9,7 @@ The documents describe the code of the `develop` branch. When you change behavio
 ## First steps
 
 1. Build and test the launcher with the commands in [AGENTS.md](../AGENTS.md#build-run-test).
-2. Run it with a data directory of its own, so that your real instances are safe: `make run RUN_ARGS="--dir /tmp/pohonmc-dev"`.
+2. Run it with a data directory of its own, so that your real instances are safe: `make run RUN_ARGS="--dir $HOME/pohonmc-dev"`. Do not use a directory in the temporary folder of the system, see [data-directory.md](data-directory.md#work-with-a-directory-of-your-own).
 3. Read [architecture.md](architecture.md) and [tasks.md](tasks.md). Nearly everything else builds on these two.
 4. Read [CONTRIBUTING.md](../CONTRIBUTING.md) before you write code for a pull request.
 

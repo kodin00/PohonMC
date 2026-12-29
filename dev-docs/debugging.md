@@ -7,7 +7,7 @@ After reading this document you can read the logs of the launcher and of the gam
 ## Start with a separate data directory
 
 ```sh
-make run RUN_ARGS="--dir /tmp/pohonmc-dev"
+make run RUN_ARGS="--dir $HOME/pohonmc-dev"
 ```
 
 This keeps your own instances safe and gives you a log without old content. `make` builds with `CONFIG=Debug` by default. In such a build the assertions are active, which finds many errors in tasks early.
@@ -83,7 +83,7 @@ Your file replaces the installed one, it is not added to it. The log says "Loadi
 The environment variable `QT_LOGGING_RULES` also works. Qt gives it priority over the file:
 
 ```sh
-QT_LOGGING_RULES="launcher.task.debug=true" make run RUN_ARGS="--dir /tmp/pohonmc-dev"
+QT_LOGGING_RULES="launcher.task.debug=true" make run RUN_ARGS="--dir $HOME/pohonmc-dev"
 ```
 
 ## From the symptom to the cause
