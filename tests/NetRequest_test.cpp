@@ -353,6 +353,25 @@ class NetRequestTest : public QObject {
         QCOMPARE(job.getState(), Task::State::AbortedByUser);
         QCOMPARE(server.requests.size(), 1);
     }
+
+    void test_jobRetriesFailedRequests()
+    {
+        HttpTestServer server([](const HttpTestServer::Request& request) {
+            return HttpTestServer::response(request.target == "/missing" ? "404 Not Found" : "500 Internal Server Error");
+        });
+        NetJob job("test", &m_network);
+        auto [missing, missingResponse] = Net::Download::makeByteArray(server.url("/missing"));
+        auto [broken, brokenResponse] = Net::Download::makeByteArray(server.url("/broken"));
+        job.addNetAction(missing);
+        job.addNetAction(broken);
+
+        run(job);
+
+        QCOMPARE(job.getState(), Task::State::Failed);
+        QCOMPARE(job.getFailedFiles().size(), 2);
+        // three tries for the server error, one for the missing file
+        QCOMPARE(server.requests.size(), 4);
+    }
 };
 
 QTEST_GUILESS_MAIN(NetRequestTest)
