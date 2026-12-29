@@ -14,7 +14,7 @@ This directory holds what makes the built program PohonMC Launcher: its names, i
 
 Files ending in `.in` are templates which CMake fills in at configure time.
 
-After you change the logo, run `./genicons.sh` in this directory. It makes `pohonmc.ico` and `pohonmc.icns` from the two PohonMC SVG files, and copies the logo to `launcher/resources/multimc/scalable/launcher.svg`. It needs `inkscape` and `oxipng`, plus `icotool` for the Windows icon and `iconutil`, which only macOS has, for the macOS icon. Without the tools it prints an error and leaves that icon as it was. It does not make `io.github.kodin00.PohonMCLauncher_256.png`.
+After you change the logo, run `bash genicons.sh` in this directory. It makes `pohonmc.ico` and `pohonmc.icns` from the two PohonMC SVG files, and copies the logo to `launcher/resources/multimc/scalable/launcher.svg`. It needs `inkscape` and `oxipng`, plus `icotool` for the Windows icon and `iconutil`, which only macOS has, for the macOS icon. Without the tools it prints an error and leaves that icon as it was. It does not make `io.github.kodin00.PohonMCLauncher_256.png`.
 
 The `org.prismlauncher.*` and `prismlauncher-monochrome` artwork comes from upstream.
 
