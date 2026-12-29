@@ -18,17 +18,11 @@
 #include "ExtractZipTask.h"
 #include <QtConcurrent>
 #include "FileSystem.h"
+#include "MMCZip.h"
 #include "archive/ArchiveReader.h"
 #include "archive/ArchiveWriter.h"
 
 namespace MMCZip {
-
-// "pack2/file" is not in the folder "pack", although it starts with its name
-static bool isInFolder(const QString& path, const QString& folder)
-{
-    return path.startsWith(folder) &&
-           (folder.isEmpty() || folder.endsWith('/') || path.size() == folder.size() || path.at(folder.size()) == '/');
-}
 
 void ExtractZipTask::executeTask()
 {

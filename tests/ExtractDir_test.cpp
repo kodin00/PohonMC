@@ -73,6 +73,31 @@ class ExtractDirTest : public QObject {
         QCOMPARE(FS::read(dir.filePath("out/level.dat")), QByteArray("level"));
         QCOMPARE(FS::read(dir.filePath("out/data/map-.dat")), QByteArray("map"));
     }
+
+    void folderWithSimilarNeighbours_data()
+    {
+        QTest::addColumn<QString>("folder");
+        QTest::newRow("without slash") << "config";
+        QTest::newRow("with slash") << "config/";
+    }
+
+    void folderWithSimilarNeighbours()
+    {
+        QFETCH(QString, folder);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        MMCZip::ArchiveWriter zip(dir.filePath("pack.zip"));
+        QVERIFY(zip.open());
+        QVERIFY(zip.addFile("config/a.cfg", QByteArray("a")));
+        QVERIFY(zip.addFile("config2/b.cfg", QByteArray("b")));
+        QVERIFY(zip.addFile("configs.txt", QByteArray("c")));
+        QVERIFY(zip.close());
+
+        const auto extracted = MMCZip::extractDir(dir.filePath("pack.zip"), folder, dir.filePath("out"));
+        QVERIFY(extracted.has_value());
+        QCOMPARE(QDir(dir.filePath("out")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList({ "a.cfg" }));
+    }
 };
 
 QTEST_GUILESS_MAIN(ExtractDirTest)
