@@ -30,6 +30,7 @@
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
 #include "minecraft/MinecraftInstance.h"
+#include "modplatform/modrinth/ModrinthInstanceCreationTask.h"
 #include "settings/INISettingsObject.h"
 
 namespace {
@@ -160,6 +161,18 @@ class InstanceCreationTaskTest : public QObject {
 
         QCOMPARE(failed.count(), 1);
         QCOMPARE(task.failReason(), QString("No loader version"));
+    }
+
+    void unknownModrinthFormatIsNamed()
+    {
+        FS::write(m_dir->filePath("staging/modrinth.index.json"), R"({"formatVersion": 42})");
+
+        ModrinthCreationTask task(m_dir->filePath("staging"), m_globalSettings.get(), nullptr, QString());
+        task.setCreateOnly();
+        task.start();
+
+        QCOMPARE(task.getState(), Task::State::Failed);
+        QVERIFY2(task.failReason().contains("Unknown format version: 42"), qPrintable(task.failReason()));
     }
 };
 
