@@ -394,8 +394,9 @@ class ServersModel : public QAbstractListModel {
             m_currentQueryTask->addTask(Task::Ptr(task));
 
             // Update the model when the task is done
-            connect(task, &Task::finished, this, [this, task, row]() {
-                if (m_servers.size() < row)
+            connect(task, &Task::finished, this, [this, task, row, address = server.m_address]() {
+                // The list may have changed since the ping started.
+                if (row >= m_servers.size() || m_servers[row].m_address != address)
                     return;
                 m_servers[row].m_currentPlayers = task->m_outputOnlinePlayers;
                 emit dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
