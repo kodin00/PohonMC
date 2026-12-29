@@ -481,6 +481,8 @@ void ResourceModel::searchRequestAborted()
 
     // Retry fetching
     clearData();
+    // The new search is a fresh one. Left at ResetRequested, it would skip the lookup of a "#project-id" term.
+    m_search_state = SearchState::None;
 
     m_next_search_offset = 0;
     search();
