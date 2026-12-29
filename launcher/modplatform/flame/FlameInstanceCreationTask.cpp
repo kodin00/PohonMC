@@ -469,7 +469,8 @@ std::unique_ptr<MinecraftInstance> FlameCreationTask::createInstance()
 
     loop.exec();
 
-    bool did_succeed = getError().isEmpty();
+    // An abort ends the loop too, without an error message
+    bool did_succeed = getError().isEmpty() && isRunning();
 
     // Update information of the already installed instance, if any.
     if (m_instance && did_succeed) {
@@ -583,7 +584,12 @@ void FlameCreationTask::setupDownloadJob(QEventLoop& loop)
     }
 
     connect(m_filesJob.get(), &NetJob::finished, this, [this, &loop]() {
+        const bool aborted = m_filesJob && m_filesJob->getState() == State::AbortedByUser;
         m_filesJob.reset();
+        if (aborted) {
+            loop.quit();
+            return;
+        }
         validateOtherResources(loop);
     });
     connect(m_filesJob.get(), &NetJob::failed, [this](QString reason) {
