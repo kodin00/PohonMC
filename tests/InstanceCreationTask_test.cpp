@@ -113,6 +113,25 @@ class InstanceCreationTaskTest : public QObject {
         QCOMPARE(task.getState(), Task::State::AbortedByUser);
     }
 
+    void abortDuringUpdateStageIsReportedOnce()
+    {
+        UpdateTask task;
+        bool created = false;
+        task.onUpdate = [](UpdateTask& self) {
+            self.abort();
+            return false;
+        };
+        task.onCreate = [&created](UpdateTask&) {
+            created = true;
+            return nullptr;
+        };
+        QSignalSpy aborted(&task, &Task::aborted);
+        task.start();
+
+        QCOMPARE(aborted.count(), 1);
+        QVERIFY(!created);
+    }
+
     void failureReportedByCreationIsNotReportedAgain()
     {
         UpdateTask task;

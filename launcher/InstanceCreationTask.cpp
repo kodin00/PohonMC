@@ -33,7 +33,10 @@ void InstanceCreationTask::executeTask()
 
     // When the user aborted in the update stage.
     if (m_abort) {
-        emitAborted();
+        // abort() has already reported it, but the dialogs of the update stage only set the flag
+        if (isRunning()) {
+            emitAborted();
+        }
         return;
     }
 
