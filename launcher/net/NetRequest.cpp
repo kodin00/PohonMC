@@ -342,6 +342,10 @@ void NetRequest::downloadFinished()
         return;
     } else if (m_state == State::Failed) {
         qCDebug(logCat) << getUid().toString() << "Request failed in previous step:" << m_url.toString();
+        if (m_failReason.isEmpty() && m_reply->error() == QNetworkReply::NoError) {
+            // the transfer was fine, so it was the sink that failed; aborting it can replace its reason
+            m_failReason = m_sink->failReason();
+        }
         m_sink->abort();
         if (m_failReason.isEmpty()) {
             m_failReason = m_reply->errorString();

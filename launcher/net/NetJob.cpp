@@ -178,7 +178,8 @@ void NetJob::emitFailed(QString reason)
         dialog->setAttribute(Qt::WA_DeleteOnClose);
 
         for (const auto& request : failed) {
-            dialog->addFailedRequest(request->url(), request->errorString());
+            const auto error = request->failReason();
+            dialog->addFailedRequest(request->url(), error.isEmpty() ? request->errorString() : error);
         }
 
         dialog->open();

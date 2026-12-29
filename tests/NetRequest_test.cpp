@@ -22,12 +22,22 @@
 #include <QNetworkProxy>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <net/Download.h>
 #include <net/Upload.h>
 
 #include "HttpTestServer.h"
+
+/* Refuses every chunk. Only used for testing. */
+class RefusingValidator : public Net::Validator {
+   public:
+    bool init(QNetworkRequest&) override { return true; }
+    bool write(QByteArray&) override { return false; }
+    bool abort() override { return true; }
+    bool validate(QNetworkReply&) override { return true; }
+};
 
 class NetRequestTest : public QObject {
     Q_OBJECT
@@ -230,6 +240,35 @@ class NetRequestTest : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, s_timeout);
         QCOMPARE(aborted.count(), 1);
         QCOMPARE(request->getState(), Task::State::AbortedByUser);
+    }
+
+    void test_writeFailureIsNamed()
+    {
+        QTemporaryDir dir;
+        HttpTestServer server([](const HttpTestServer::Request&) { return HttpTestServer::response("200 OK", {}, "content"); });
+        auto request = Net::Download::makeFile(server.url("/file"), dir.filePath("file"));
+        request->setNetwork(&m_network);
+        request->addValidator(new RefusingValidator);
+
+        run(*request);
+
+        QCOMPARE(request->getState(), Task::State::Failed);
+        QVERIFY2(request->failReason().contains("Failed writing into"), qPrintable(request->failReason()));
+        QVERIFY(!QFile::exists(dir.filePath("file")));
+    }
+
+    void test_networkErrorIsNamed()
+    {
+        QTemporaryDir dir;
+        HttpTestServer server([](const HttpTestServer::Request&) { return HttpTestServer::response("404 Not Found", {}, "missing"); });
+        auto request = Net::Download::makeFile(server.url("/file"), dir.filePath("file"));
+        request->setNetwork(&m_network);
+
+        run(*request);
+
+        QCOMPARE(request->getState(), Task::State::Failed);
+        QCOMPARE(request->failReason(), request->errorString());
+        QVERIFY(!QFile::exists(dir.filePath("file")));
     }
 };
 
