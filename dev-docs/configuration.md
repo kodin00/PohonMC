@@ -108,7 +108,7 @@ The launcher picks its data folder in this order.
 3. On Windows and Linux, a portable install: a `UserData` directory, or a `portable.txt` file, in the install root.
 4. The user's application data folder.
 
-With 1 or 2, the launcher does not offer to copy data from ElyPrismLauncher. The code is in the `Application` constructor in `launcher/Application.cpp`.
+The launcher only offers to copy data from ElyPrismLauncher when it ends up at 4, and not inside a Snap package. The code is in the `Application` constructor in `launcher/Application.cpp`.
 
 ### Environment variables
 
