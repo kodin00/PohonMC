@@ -66,6 +66,9 @@ ecm_add_test(NetRequest_test.cpp ${NET_TEST_SOURCES}
     TEST_NAME NetRequest)
 target_include_directories(NetRequest PRIVATE "${CMAKE_SOURCE_DIR}/launcher")
 
+ecm_add_test(HttpMetaCache_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME HttpMetaCache)
+
 ecm_add_test(INIFile_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME INIFile)
 
