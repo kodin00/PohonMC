@@ -74,6 +74,7 @@ void ElyPatchTask::resolveAuthlib(QString version)
             qWarning() << "Resolving Ely.by Authlib failed:" << reason;
             resolveAuthlibInjector();
         });
+        connect(m_currentTask.get(), &Task::aborted, this, &ElyPatchTask::emitAborted);
         connect(m_currentTask.get(), &Task::progress, this, &ElyPatchTask::setProgress);
         connect(m_currentTask.get(), &Task::stepProgress, this, &ElyPatchTask::propagateStepProgress);
         m_currentTask->start();
@@ -94,6 +95,7 @@ void ElyPatchTask::resolveAuthlibInjector()
             resolveAuthlibInjector();
         });
         connect(m_currentTask.get(), &Task::failed, this, &ElyPatchTask::emitFailed);
+        connect(m_currentTask.get(), &Task::aborted, this, &ElyPatchTask::emitAborted);
         connect(m_currentTask.get(), &Task::progress, this, &ElyPatchTask::setProgress);
         connect(m_currentTask.get(), &Task::stepProgress, this, &ElyPatchTask::propagateStepProgress);
         m_currentTask->start();
@@ -119,6 +121,7 @@ void ElyPatchTask::resolveAuthlibInjector()
             applyMetaVersion(recommendedVersion);
         });
         connect(m_currentTask.get(), &Task::failed, this, &ElyPatchTask::emitFailed);
+        connect(m_currentTask.get(), &Task::aborted, this, &ElyPatchTask::emitAborted);
         connect(m_currentTask.get(), &Task::progress, this, &ElyPatchTask::setProgress);
         connect(m_currentTask.get(), &Task::stepProgress, this, &ElyPatchTask::propagateStepProgress);
         m_currentTask->start();
