@@ -320,7 +320,7 @@ Task::Ptr EnsureMetadataTask::modrinthProjectsTask()
                 continue;
             }
 
-            auto hash = addonIds.find(pack.addonId.toString()).value();
+            auto hash = addonIds.value(pack.addonId.toString());
 
             auto resource_iter = m_resources.find(hash);
             if (resource_iter == m_resources.end()) {
@@ -452,8 +452,15 @@ Task::Ptr EnsureMetadataTask::flameProjectsTask()
                 auto entry_obj = Json::requireObject(entry);
 
                 auto id = QString::number(Json::requireInteger(entry_obj, "id"));
-                auto hash = addonIds.find(id).value();
-                auto resource = m_resources.find(hash).value();
+                auto hash = addonIds.value(id);
+
+                auto resource_iter = m_resources.find(hash);
+                if (resource_iter == m_resources.end()) {
+                    qWarning() << "Invalid project id from the API response.";
+                    continue;
+                }
+
+                auto* resource = resource_iter.value();
 
                 ModPlatform::IndexedPack pack;
                 try {
