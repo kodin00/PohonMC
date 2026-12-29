@@ -216,7 +216,7 @@ void ComponentUpdateTask::loadComponents()
         if (singleResult == LoadResult::RequiresRemote) {
             qCDebug(instanceProfileResolveC) << d->m_profile->d->m_instance->name() << "|"
                                              << "Remote loading is being run for" << component->getName();
-            connect(loadTask.get(), &Task::succeeded, this, [this, taskIndex]() { remoteLoadSucceeded(taskIndex); });
+            connect(loadTask.get(), &Task::succeeded, this, [this, taskIndex, component]() { remoteLoadSucceeded(taskIndex, component); });
             connect(loadTask.get(), &Task::failed, this, [this, taskIndex](const QString& error) { remoteLoadFailed(taskIndex, error); });
             connect(loadTask.get(), &Task::aborted, this, [this, taskIndex]() { remoteLoadFailed(taskIndex, tr("Aborted")); });
             RemoteLoadStatus status;
@@ -739,7 +739,7 @@ void ComponentUpdateTask::finalizeComponents()
     }
 }
 
-void ComponentUpdateTask::remoteLoadSucceeded(size_t taskIndex)
+void ComponentUpdateTask::remoteLoadSucceeded(size_t taskIndex, ComponentPtr component)
 {
     if (!isRunning())
         return;
@@ -761,7 +761,6 @@ void ComponentUpdateTask::remoteLoadSucceeded(size_t taskIndex)
     d->remoteTasksInProgress--;
     // update the cached data of the component from the downloaded version file.
     if (taskSlot.type == RemoteLoadStatus::Type::Version) {
-        auto component = d->m_profile->getComponent(taskSlot.PackProfileIndex);
         component->m_loaded = true;
         component->updateCachedData();
     }
@@ -810,6 +809,9 @@ void ComponentUpdateTask::checkIfAllFinished()
         for (auto& item : d->remoteLoadStatusList) {
             if (!item.succeeded) {
                 const ComponentPtr component = d->m_profile->getComponent(item.PackProfileIndex);
+                if (!component) {
+                    continue;  // removed while it was loading
+                }
                 allErrorsList.append(tr("Could not download metadata for %1 %2. Please change the version or try again later.")
                                          .arg(component->getName(), component->m_version));
             }
