@@ -383,7 +383,7 @@ bool InstanceList::undoTrashInstance()
         return true;
     }
 
-    auto top = m_trashHistory.pop();
+    auto top = m_trashHistory.top();
 
     while (QDir(top.path).exists()) {
         top.id += "1";
@@ -392,8 +392,13 @@ bool InstanceList::undoTrashInstance()
 
     if (!QFile(top.trashPath).rename(top.path)) {
         qWarning() << "Moving" << top.trashPath << "back to" << top.path << "failed!";
+        // Allow another attempt, unless the trash was emptied. Such an entry would block the older ones forever.
+        if (!QFileInfo::exists(top.trashPath)) {
+            m_trashHistory.pop();
+        }
         return false;
     }
+    m_trashHistory.pop();
     qDebug() << "Moving" << top.trashPath << "back to" << top.path;
 
     bool ok = true;

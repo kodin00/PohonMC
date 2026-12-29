@@ -160,6 +160,41 @@ class InstanceListTest : public QObject {
         QVERIFY(watcher);
         QCOMPARE(watcher->directories(), QStringList{ path("new") });
     }
+
+    void test_undoTrashCanBeRetried()
+    {
+        createInstance(path("instances"), "one");
+        InstanceList list(m_settings.get(), path("instances"));
+        list.loadList();
+        if (!list.trashInstance("one")) {
+            QSKIP("There is no usable trash here");
+        }
+
+        // The instance cannot be moved back while its parent folder is missing.
+        QVERIFY(QDir(path("instances")).removeRecursively());
+        QVERIFY(!list.undoTrashInstance());
+        QVERIFY(list.trashedSomething());
+
+        QVERIFY(QDir().mkpath(path("instances")));
+        QVERIFY(list.undoTrashInstance());
+        QVERIFY(QFile::exists(path("instances/one/instance.cfg")));
+        QVERIFY(!list.trashedSomething());
+    }
+
+    void test_undoTrashSkipsEmptiedTrash()
+    {
+        createInstance(path("instances"), "one");
+        InstanceList list(m_settings.get(), path("instances"));
+        list.loadList();
+        if (!list.trashInstance("one") || !QFileInfo(path("data/Trash")).isDir()) {
+            QSKIP("There is no usable trash here");
+        }
+
+        // An older entry must stay reachable when this one is gone for good.
+        QVERIFY(QDir(path("data/Trash")).removeRecursively());
+        QVERIFY(!list.undoTrashInstance());
+        QVERIFY(!list.trashedSomething());
+    }
 };
 
 QTEST_GUILESS_MAIN(InstanceListTest)
