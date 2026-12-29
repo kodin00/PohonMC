@@ -72,10 +72,12 @@ The first argument of `resolveEntry` is a base: a name for a folder in the data 
 What happens next depends on the entry:
 
 - The entry is fresh: no request is sent at all.
-- The entry is stale, but the file is there: the request asks the server whether the file has changed, with `If-Modified-Since` and `If-None-Match`. The answer 304 keeps the file.
-- There is no usable file: it is downloaded.
+- The entry is known and still valid, and you called `entry->setStale(true)`: the request asks the server whether the file has changed, with `If-Modified-Since` and `If-None-Match`. The answer 304 keeps the file.
+- In all other cases the whole file is downloaded.
 
-`resolveEntry` marks an entry as stale when the file is missing, when it was changed on the disk, or when its time is over. The time comes from the headers `Cache-Control: max-age` or `Expires`, else it is one week. The option `MakeEternal` keeps the file for ever. Use it only for addresses whose content cannot change.
+`resolveEntry` forgets an entry when the file is missing, when it was changed on the disk, or when its time is over. It then returns a new stale entry which knows nothing about the old file. So an expired file is downloaded again completely, even if it has not changed on the server.
+
+The time comes from the headers `Cache-Control: max-age` or `Expires`, else it is one week. The option `MakeEternal` keeps the file for ever. Use it only for addresses whose content cannot change.
 
 Call `entry->setStale(true)` when you need to know the current state of the server, for example for a list which the user refreshes.
 
