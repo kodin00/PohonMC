@@ -600,6 +600,7 @@ void SharePackExportTask::executeTask()
                                                    pinnedDownloads, candidates);
     m_task = task;
     propagateFromOther(task.get());
+    connect(task.get(), &Task::warningLogged, this, &SharePackExportTask::logWarning);
     connect(task.get(), &Task::abortStatusChanged, this, &Task::setAbortable);
     connect(task.get(), &Task::failed, this, &SharePackExportTask::emitFailed);
     connect(task.get(), &Task::aborted, this, &SharePackExportTask::emitAborted);

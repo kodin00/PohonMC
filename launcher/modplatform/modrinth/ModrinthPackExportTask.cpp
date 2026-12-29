@@ -179,9 +179,10 @@ void ModrinthPackExportTask::makeApiRequest()
         task = versionsTask;
         connect(task.get(), &Task::succeeded, [this, response]() { parseApiResponse(response); });
         connect(task.get(), &Task::failed, this, [this](const QString& reason) {
-            if (manifestFiles)
+            if (manifestFiles) {
+                logWarning(tr("Could not look up mods on Modrinth, so some may be listed as manual files: %1").arg(reason));
                 buildZip();
-            else
+            } else
                 emitFailed(reason);
         });
         connect(task.get(), &Task::aborted, this, &ModrinthPackExportTask::emitAborted);
