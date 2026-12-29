@@ -1311,7 +1311,11 @@ bool Application::createSetupWizard()
 bool Application::updaterEnabled()
 {
 #if defined(Q_OS_MAC)
+#if defined(SPARKLE_ENABLED)
     return BuildConfig.UPDATER_ENABLED;
+#else
+    return false;  // Sparkle is the only updater on macOS
+#endif
 #else
     return BuildConfig.UPDATER_ENABLED && QFileInfo(FS::PathCombine(m_rootPath, updaterBinaryName())).isFile();
 #endif
