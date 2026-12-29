@@ -408,6 +408,17 @@ void NetRequest::downloadReadyRead()
 auto NetRequest::abort() -> bool
 {
     m_state = State::AbortedByUser;
+
+    const bool waitingForRetry = m_retryTimer.isActive();
+    m_retryTimer.stop();
+    if (waitingForRetry && m_reply->isFinished()) {
+        // the reply has nothing left to abort, so it will not lead to downloadFinished()
+        m_sink->abort();
+        emit aborted();
+        emit finished();
+        return true;
+    }
+
     if (m_reply) {
         disconnect(m_reply.get(), &QNetworkReply::errorOccurred, nullptr, nullptr);
         m_reply->abort();

@@ -189,6 +189,48 @@ class NetRequestTest : public QObject {
         QCOMPARE(server.requests.size(), 2);
         QCOMPARE_GE(server.requests[1].receivedAt - server.requests[0].receivedAt, minimumWait);
     }
+
+    void test_abortWhileRateLimited()
+    {
+        HttpTestServer server(
+            [](const HttpTestServer::Request&) { return HttpTestServer::response("429 Too Many Requests", { "Retry-After: 3" }); });
+        auto [request, response] = Net::Download::makeByteArray(server.url("/limited"));
+        request->setNetwork(&m_network);
+        request->enableAutoRetry(true);
+        QSignalSpy aborted(request.get(), &Task::aborted);
+        QSignalSpy finished(request.get(), &Task::finished);
+
+        request->start();
+        QTRY_VERIFY_WITH_TIMEOUT(request->getStatus().contains("Rate Limited"), s_timeout);
+        QVERIFY(request->abort());
+
+        QCOMPARE(aborted.count(), 1);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(request->getState(), Task::State::AbortedByUser);
+
+        // the retry must not happen any more
+        QTest::qWait(5000);
+        QCOMPARE(server.requests.size(), 1);
+        QCOMPARE(aborted.count(), 1);
+        QCOMPARE(finished.count(), 1);
+    }
+
+    void test_abortWhileDownloading()
+    {
+        HttpTestServer server([](const HttpTestServer::Request&) { return QByteArray(); });
+        auto [request, response] = Net::Download::makeByteArray(server.url("/silent"));
+        request->setNetwork(&m_network);
+        QSignalSpy aborted(request.get(), &Task::aborted);
+        QSignalSpy finished(request.get(), &Task::finished);
+
+        request->start();
+        QTRY_COMPARE_WITH_TIMEOUT(server.requests.size(), 1, s_timeout);
+        QVERIFY(request->abort());
+
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, s_timeout);
+        QCOMPARE(aborted.count(), 1);
+        QCOMPARE(request->getState(), Task::State::AbortedByUser);
+    }
 };
 
 QTEST_GUILESS_MAIN(NetRequestTest)
