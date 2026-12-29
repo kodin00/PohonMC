@@ -26,6 +26,8 @@ InstanceCopyTask::InstanceCopyTask(BaseInstance* origInstance, const InstanceCop
         if (!filters.isEmpty())
             filters += "|";
         filters += "instance.cfg";
+        if (m_copySaves)
+            filters += "|^[.]?minecraft/saves/";
     }
     if (m_useClone || !(m_useLinks || m_useHardLinks)) {
         // Linked worlds are shared, so they have to share the lock file as well

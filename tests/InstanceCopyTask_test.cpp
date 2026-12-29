@@ -101,6 +101,18 @@ class InstanceCopyTaskTest : public QObject {
         QVERIFY(copyInstance(prefs));
         QCOMPARE(FS::hardLinkCount(FS::PathCombine(staging(), "minecraft/saves/World/session.lock")), uintmax_t(2));
     }
+
+    void unlinkedSavesAreCopied()
+    {
+        InstanceCopyPrefs prefs;
+        prefs.enableUseHardLinks(true);
+        prefs.enableLinkRecursively(true);
+        prefs.enableDontLinkSaves(true);
+        QVERIFY(copyInstance(prefs));
+        QCOMPARE(files(FS::PathCombine(staging(), "minecraft")), QStringList({ "options.txt", "saves/World/level.dat" }));
+        QCOMPARE(FS::hardLinkCount(FS::PathCombine(staging(), "minecraft/saves/World/level.dat")), uintmax_t(1));
+        QCOMPARE(FS::hardLinkCount(FS::PathCombine(staging(), "minecraft/options.txt")), uintmax_t(2));
+    }
 };
 
 QTEST_GUILESS_MAIN(InstanceCopyTaskTest)
