@@ -227,6 +227,19 @@ class ArchiveTest : public QObject {
         QVERIFY(!MMCZip::extractDir(zip, target).has_value());
         QCOMPARE(filesIn(target), QStringList());
     }
+
+    void test_failedExtraction_removesFilesAfterFolders()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString zip = tempDir.filePath("pack.zip");
+        const QString target = tempDir.filePath("out");
+        QVERIFY(QDir().mkpath(target));
+        QVERIFY(writeZip(zip, { { "mods/", {} }, { "mods/a.jar", "a" }, { "mods/b.jar", "b" }, { "../outside.txt", "c" } }));
+
+        QVERIFY(!MMCZip::extractDir(zip, target).has_value());
+        QCOMPARE(filesIn(target), QStringList());
+    }
 };
 
 QTEST_GUILESS_MAIN(ArchiveTest)
