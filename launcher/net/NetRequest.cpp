@@ -47,6 +47,7 @@
 #include <QUrl>
 #include <cstdint>
 #include <memory>
+#include <utility>
 
 #if defined(LAUNCHER_APPLICATION)
 #include "Application.h"
@@ -61,6 +62,12 @@ namespace Net {
 
 // redirects that are followed here because Qt did not do it
 constexpr int MAX_REDIRECTS = 10;
+
+static bool isSameServer(const QUrl& a, const QUrl& b)
+{
+    const auto port = [](const QUrl& url) { return url.port(url.scheme() == "https" ? 443 : 80); };
+    return a.scheme() == b.scheme() && a.host() == b.host() && port(a) == port(b);
+}
 
 NetRequest::NetRequest() : Task()
 {
@@ -84,8 +91,14 @@ void NetRequest::executeTask()
     }
 
     m_failReason.clear();
+    m_redirectError = QNetworkReply::NoError;
 
-    QNetworkRequest request(m_url);
+    const auto redirect = std::exchange(m_redirect, std::nullopt);
+    if (!redirect) {
+        m_redirectCount = 0;
+    }
+
+    QNetworkRequest request(redirect ? redirect->url : m_url);
     m_state = m_sink->init(request);
     switch (m_state) {
         case State::Succeeded:
@@ -114,13 +127,20 @@ void NetRequest::executeTask()
     auto user_agent = BuildConfig.USER_AGENT;
 #endif
 
-
+    const bool sameServer = isSameServer(request.url(), m_url);
     for (auto& header_proxy : m_headerProxies) {
-        header_proxy->writeHeaders(request);
+        if (sameServer || header_proxy->checksServer()) {
+            header_proxy->writeHeaders(request);
+        }
     }
+    const bool hasApiKey = request.hasRawHeader("x-api-key");
     // We don't want to share our user agent in case the official launcher key is used.
-    if (!request.headers().contains("x-api-key")) {
+    if (!hasApiKey && !(redirect && redirect->hideUserAgent)) {
         request.setHeader(QNetworkRequest::UserAgentHeader, user_agent.toUtf8());
+    }
+    if (hasApiKey || request.hasRawHeader("Authorization")) {
+        // Qt sends all headers to every server that it is redirected to
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     }
 
 #if defined(LAUNCHER_APPLICATION)
@@ -134,9 +154,21 @@ void NetRequest::executeTask()
     m_last_progress_time = m_clock.now();
     m_last_progress_bytes = 0;
 
-    auto rep = getReply(request);
+    QNetworkReply* rep = nullptr;
+    if (redirect && redirect->useGet) {
+        // nothing is sent any more
+        request.setRawHeader("Content-Type", QByteArray());
+        rep = m_network->get(request);
+    } else {
+        rep = getReply(request);
+    }
     if (rep == nullptr)  // it failed
         return;
+    if (m_reply) {
+        // this can be called by a signal of the old reply
+        m_reply->disconnect(this);
+        m_reply.release()->deleteLater();
+    }
     m_reply.reset(rep);
     connect(rep, &QNetworkReply::uploadProgress, this, &NetRequest::onProgress);
     connect(rep, &QNetworkReply::downloadProgress, this, &NetRequest::onProgress);
@@ -229,13 +261,11 @@ auto NetRequest::handleRedirect() -> bool
 {
     // Location is also valid in other answers, for example to name the resource that a 201 Created is about
     const int status = replyStatusCode();
-    if (status < 300 || status > 399) {
-        m_redirectCount = 0;
+    if (status < 300 || status > 399 || m_state == State::AbortedByUser) {
         return false;
     }
-    // Qt has already followed as many redirects as it allows
-    if (m_reply->error() == QNetworkReply::TooManyRedirectsError) {
-        m_redirectCount = 0;
+    // Qt has already followed as many redirects as it allows, or it has refused one
+    if (m_reply->error() == QNetworkReply::TooManyRedirectsError || m_reply->error() == QNetworkReply::InsecureRedirectError) {
         return false;
     }
 
@@ -251,29 +281,17 @@ auto NetRequest::handleRedirect() -> bool
             // empty, yet present redirect header? WTF?
             return false;
         }
-        QString redirectStr = QString::fromUtf8(redirectBA);
-
-        if (redirectStr.startsWith("//")) {
-            /*
-             * IF the URL begins with //, we need to insert the URL scheme.
-             * See: https://bugreports.qt.io/browse/QTBUG-41061
-             * See: http://tools.ietf.org/html/rfc3986#section-4.2
-             */
-            redirectStr = m_reply->url().scheme() + ":" + redirectStr;
-        } else if (redirectStr.startsWith("/")) {
-            /*
-             * IF the URL begins with /, we need to process it as a relative URL
-             */
-            auto url = m_reply->url();
-            url.setPath(redirectStr, QUrl::TolerantMode);
-            redirectStr = url.toString();
-        }
+        const QString redirectStr = QString::fromUtf8(redirectBA);
 
         /*
-         * Next, make sure the URL is parsed in tolerant mode. Qt doesn't parse the location header in tolerant mode, which causes issues.
+         * Make sure the URL is parsed in tolerant mode. Qt doesn't parse the location header in tolerant mode, which causes issues.
          * FIXME: report Qt bug for this
          */
         redirect = QUrl(redirectStr, QUrl::TolerantMode);
+        if (redirect.isValid()) {
+            // it can be relative to the current URL, see http://tools.ietf.org/html/rfc3986#section-4.2
+            redirect = m_reply->url().resolved(redirect);
+        }
         if (!redirect.isValid()) {
             qCWarning(logCat) << getUid().toString() << "Failed to parse redirect URL:" << redirectStr;
             downloadError(QNetworkReply::ProtocolFailure);
@@ -284,18 +302,34 @@ auto NetRequest::handleRedirect() -> bool
         qCDebug(logCat) << getUid().toString() << "Location header:" << redirect;
     }
 
+    if (redirect.scheme() == "http" && m_reply->url().scheme() == "https") {
+        refuseRedirect(QNetworkReply::InsecureRedirectError, tr("Insecure redirect"));
+        return false;
+    }
+    if (redirect.scheme() != "http" && redirect.scheme() != "https") {
+        refuseRedirect(QNetworkReply::ProtocolUnknownError, tr("Unsupported redirect"));
+        return false;
+    }
     if (m_redirectCount >= MAX_REDIRECTS) {
-        m_redirectCount = 0;
-        downloadError(QNetworkReply::TooManyRedirectsError);
+        refuseRedirect(QNetworkReply::TooManyRedirectsError, tr("Too many redirects"));
         return false;
     }
     m_redirectCount++;
 
-    m_url = QUrl(redirect.toString());
-    qCDebug(logCat) << getUid().toString() << "Following redirect to" << m_url.toString();
+    // like Qt, only repeat the request when the status asks for that
+    const bool useGet = m_reply->operation() == QNetworkAccessManager::GetOperation || (status != 307 && status != 308);
+    m_redirect = Redirect{ redirect, useGet, !m_reply->request().hasRawHeader("User-Agent") };
+    qCDebug(logCat) << getUid().toString() << "Following redirect to" << redirect.toString();
     executeTask();
 
     return true;
+}
+
+void NetRequest::refuseRedirect(QNetworkReply::NetworkError error, const QString& reason)
+{
+    m_redirectError = error;
+    m_failReason = reason;
+    downloadError(error);
 }
 
 void NetRequest::handleAutoRetry(int64_t delay)
@@ -394,6 +428,12 @@ void NetRequest::downloadFinished()
 
 void NetRequest::downloadReadyRead()
 {
+    const int status = replyStatusCode();
+    if (status >= 300 && status <= 399 && m_reply->hasRawHeader("Location")) {
+        // the text of a redirect is not the content, downloadFinished() handles it
+        return;
+    }
+
     if (m_state == State::Running) {
         auto data = m_reply->readAll();
         m_state = m_sink->write(data);
@@ -437,6 +477,9 @@ int NetRequest::replyStatusCode() const
 
 QNetworkReply::NetworkError NetRequest::error() const
 {
+    if (m_redirectError != QNetworkReply::NoError) {
+        return m_redirectError;
+    }
     return m_reply ? m_reply->error() : QNetworkReply::NoError;
 }
 
@@ -447,6 +490,9 @@ QUrl NetRequest::url() const
 
 QString NetRequest::errorString() const
 {
+    if (m_redirectError != QNetworkReply::NoError) {
+        return m_failReason;
+    }
     return m_reply ? m_reply->errorString() : "";
 }
 

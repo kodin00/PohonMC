@@ -79,6 +79,8 @@ class ApiHeaderProxy : public HeaderProxy {
         return hdrs;
     };
 
+    bool checksServer() const override { return true; }
+
    private:
     ModrinthDownloadMeta m_meta;
 };

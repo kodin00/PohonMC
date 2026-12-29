@@ -28,8 +28,10 @@
 #include <net/Download.h>
 #include <net/NetJob.h>
 #include <net/PasteUpload.h>
+#include <net/RawHeaderProxy.h>
 #include <net/Upload.h>
 
+#include "BuildConfig.h"
 #include "HttpTestServer.h"
 
 /* Refuses every chunk. Only used for testing. */
@@ -41,12 +43,53 @@ class RefusingValidator : public Net::Validator {
     bool validate(QNetworkReply&) override { return true; }
 };
 
+/* An answer which redirects a request to an HTTPS address. Only used for testing. */
+class RedirectingReply : public QNetworkReply {
+   public:
+    RedirectingReply(const QNetworkRequest& request, const QByteArray& target, QObject* parent) : QNetworkReply(parent)
+    {
+        setRequest(request);
+        setUrl(request.url());
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, 302);
+        setRawHeader("Location", target);
+        open(QIODevice::ReadOnly);
+        QMetaObject::invokeMethod(this, [this] { finish(); }, Qt::QueuedConnection);
+    }
+    void abort() override {}
+
+   protected:
+    qint64 readData(char*, qint64) override { return -1; }
+
+   private:
+    void finish()
+    {
+        setFinished(true);
+        emit finished();
+    }
+};
+
+/* Redirects every HTTPS request and sends the others. Only used for testing. */
+class RedirectingNetwork : public QNetworkAccessManager {
+   public:
+    QByteArray target;
+
+   protected:
+    QNetworkReply* createRequest(Operation operation, const QNetworkRequest& request, QIODevice* data) override
+    {
+        if (request.url().scheme() == "https") {
+            return new RedirectingReply(request, target, this);
+        }
+        return QNetworkAccessManager::createRequest(operation, request, data);
+    }
+};
+
 class NetRequestTest : public QObject {
     Q_OBJECT
 
     static constexpr int s_timeout = 20000;
 
     QNetworkAccessManager m_network;
+    RedirectingNetwork m_redirectingNetwork;
 
     /// Runs the task and checks that it ends exactly once.
     void run(Task& task)
@@ -57,6 +100,36 @@ class NetRequestTest : public QObject {
         // let a second signal arrive, if there is one
         QTest::qWait(100);
         QCOMPARE(finished.count(), 1);
+    }
+
+    /// The requests as Qt sends them, without what is expected to differ.
+    static QStringList describe(const QList<HttpTestServer::Request>& requests)
+    {
+        QStringList out;
+        for (auto request : requests) {
+            for (const auto* name : { "host", "authorization", "x-api-key", "user-agent" }) {
+                request.headers.remove(name);
+            }
+            QStringList headers;
+            for (auto it = request.headers.cbegin(); it != request.headers.cend(); ++it) {
+                headers << it.key() + ": " + it.value();
+            }
+            out << QString("%1 %2 [%3] %4").arg(request.method, request.target, headers.join(", "), request.body);
+        }
+        return out;
+    }
+
+    Net::NetRequest::Ptr makeRequest(bool post, const QUrl& url, const QList<Net::HeaderPair>& headers)
+    {
+        Net::NetRequest::Ptr request;
+        if (post) {
+            request = Net::Upload::makeByteArray(url, "{}").first;
+        } else {
+            request = Net::Download::makeByteArray(url).first;
+        }
+        request->setNetwork(&m_network);
+        request->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(headers));
+        return request;
     }
 
    private slots:
@@ -141,6 +214,146 @@ class NetRequestTest : public QObject {
 
         QCOMPARE(request->getState(), Task::State::Failed);
         QCOMPARE_LE(server.requests.size(), 100);
+    }
+
+    void test_credentialsStayOnTheirServer_data()
+    {
+        QTest::addColumn<QByteArray>("header");
+        QTest::addColumn<bool>("post");
+        QTest::addColumn<QByteArray>("status");
+
+        for (const QByteArray header : { "Authorization", "x-api-key" }) {
+            for (const bool post : { false, true }) {
+                for (const QByteArray status : { "301", "302", "303", "307", "308" }) {
+                    QTest::addRow("%s %s %s", header.constData(), post ? "POST" : "GET", status.constData()) << header << post << status;
+                }
+            }
+        }
+    }
+
+    void test_credentialsStayOnTheirServer()
+    {
+        QFETCH(QByteArray, header);
+        QFETCH(bool, post);
+        QFETCH(QByteArray, status);
+
+        HttpTestServer other([](const HttpTestServer::Request&) { return HttpTestServer::response("200 OK"); });
+        HttpTestServer server([&other, status](const HttpTestServer::Request& request) {
+            if (request.target == "/away") {
+                return HttpTestServer::response(status + " Redirect", { "Location: " + other.url("/target?a=1&b=%2F").toEncoded() },
+                                                "moved");
+            }
+            if (request.target == "/start") {
+                return HttpTestServer::response(status + " Redirect", { "Location: /dir/next?a=b%2Fc" }, "moved");
+            }
+            if (request.target.startsWith("/dir/next")) {
+                return HttpTestServer::response(status + " Redirect", { "Location: target" }, "moved");
+            }
+            return HttpTestServer::response("200 OK");
+        });
+        const QByteArray secret = "dummy";
+        QList<Net::HeaderPair> headers{ { "Accept", "application/json" } };
+        if (post) {
+            headers.append(Net::HeaderPair{ "Content-Type", "text/plain" });
+        }
+
+        // without a credential, Qt follows the redirects
+        const auto plain = makeRequest(post, server.url("/start"), headers);
+        run(*plain);
+        QVERIFY2(plain->wasSuccessful(), qPrintable(plain->failReason()));
+        const auto expected = describe(std::exchange(server.requests, {}));
+        QCOMPARE(expected.size(), 3);
+
+        const auto within = makeRequest(post, server.url("/start"), headers + QList<Net::HeaderPair>{ { header, secret } });
+        run(*within);
+        QVERIFY2(within->wasSuccessful(), qPrintable(within->failReason()));
+        QCOMPARE(within->url(), server.url("/start"));
+        QCOMPARE(describe(server.requests), expected);
+        for (const auto& request : std::as_const(server.requests)) {
+            QCOMPARE(request.headers.value(header.toLower()), secret);
+        }
+
+        const auto plainAway = makeRequest(post, server.url("/away"), {});
+        run(*plainAway);
+        const auto expectedAway = describe(std::exchange(other.requests, {}));
+        QCOMPARE(expectedAway.size(), 1);
+
+        const auto away = makeRequest(post, server.url("/away"), { { header, secret } });
+        run(*away);
+        QVERIFY2(away->wasSuccessful(), qPrintable(away->failReason()));
+        QCOMPARE(describe(other.requests), expectedAway);
+        QCOMPARE(server.requests.last().headers.value(header.toLower()), secret);
+        QVERIFY(!other.requests.first().headers.contains(header.toLower()));
+        // the user agent stays hidden from the servers behind the official key
+        const auto userAgent = other.requests.first().headers.value("user-agent");
+        QCOMPARE(userAgent == BuildConfig.USER_AGENT.toUtf8(), header != "x-api-key");
+    }
+
+    void test_redirectWithCredentialsIsLimited()
+    {
+        HttpTestServer server([](const HttpTestServer::Request&) { return HttpTestServer::response("302 Found", { "Location: /loop" }); });
+        const auto request = makeRequest(false, server.url("/loop"), { { "Authorization", "dummy" } });
+
+        run(*request);
+
+        QCOMPARE(request->getState(), Task::State::Failed);
+        QCOMPARE(request->error(), QNetworkReply::TooManyRedirectsError);
+        QCOMPARE_LE(server.requests.size(), 100);
+    }
+
+    void test_redirectBodyIsNotSaved()
+    {
+        QTemporaryDir dir;
+        HttpTestServer server([](const HttpTestServer::Request& request) {
+            if (request.target == "/file") {
+                return HttpTestServer::response("302 Found", { "Location: /other" }, "moved");
+            }
+            return HttpTestServer::response("200 OK", {}, "content");
+        });
+        const auto request = Net::Download::makeFile(server.url("/file"), dir.filePath("file"));
+        request->setNetwork(&m_network);
+        request->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(QList<Net::HeaderPair>{ { "Authorization", "dummy" } }));
+
+        run(*request);
+
+        QVERIFY2(request->wasSuccessful(), qPrintable(request->failReason()));
+        QFile file(dir.filePath("file"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("content"));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden), QStringList{ "file" });
+    }
+
+    void test_redirectToUnsafeAddressIsRefused_data()
+    {
+        QTest::addColumn<bool>("local");
+
+        QTest::newRow("http") << false;
+        QTest::newRow("local file") << true;
+    }
+
+    void test_redirectToUnsafeAddressIsRefused()
+    {
+        QFETCH(bool, local);
+
+        QTemporaryDir dir;
+        QFile secret(dir.filePath("secret"));
+        QVERIFY(secret.open(QIODevice::WriteOnly));
+        secret.write("local");
+        secret.close();
+        HttpTestServer server([](const HttpTestServer::Request&) { return HttpTestServer::response("200 OK"); });
+        m_redirectingNetwork.setProxy(QNetworkProxy::NoProxy);
+        m_redirectingNetwork.target = (local ? QUrl::fromLocalFile(secret.fileName()) : server.url("/target")).toEncoded();
+        auto [request, response] = Net::Download::makeByteArray(QUrl("https://example.invalid/start"));
+        request->setNetwork(&m_redirectingNetwork);
+
+        run(*request);
+
+        QCOMPARE(request->getState(), Task::State::Failed);
+        QCOMPARE(request->error(), local ? QNetworkReply::ProtocolUnknownError : QNetworkReply::InsecureRedirectError);
+        QCOMPARE(server.requests.size(), 0);
+        QCOMPARE(*response, QByteArray());
+        QVERIFY(!request->failReason().isEmpty());
+        QCOMPARE(request->errorString(), request->failReason());
     }
 
     void test_rateLimitGivesUp()

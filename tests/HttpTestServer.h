@@ -21,6 +21,7 @@
 #include <QElapsedTimer>
 #include <QHostAddress>
 #include <QList>
+#include <QMap>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUrl>
@@ -37,6 +38,8 @@ class HttpTestServer : public QTcpServer {
         QByteArray target;
         QByteArray body;
         qint64 receivedAt = 0;
+        /// by name in lower case
+        QMap<QByteArray, QByteArray> headers;
     };
     /// Returns the raw response. An empty one leaves the request unanswered.
     using Handler = std::function<QByteArray(const Request&)>;
@@ -91,7 +94,11 @@ class HttpTestServer : public QTcpServer {
             return;
         }
         const auto requestLine = lines.first().trimmed().split(' ');
-        const Request request{ requestLine.value(0), requestLine.value(1), buffer.mid(headerEnd + 4, length), m_clock.elapsed() };
+        Request request{ requestLine.value(0), requestLine.value(1), buffer.mid(headerEnd + 4, length), m_clock.elapsed(), {} };
+        for (const auto& line : lines.sliced(1)) {
+            const auto colon = line.indexOf(':');
+            request.headers.insert(line.left(colon).toLower(), line.mid(colon + 1).trimmed());
+        }
         buffer.clear();
         requests.append(request);
 

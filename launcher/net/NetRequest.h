@@ -40,9 +40,10 @@
 #pragma once
 
 #include <QNetworkReply>
-#include <QUrl>
 #include <QTimer>
+#include <QUrl>
 #include <chrono>
+#include <optional>
 
 #include "HeaderProxy.h"
 #include "Sink.h"
@@ -82,7 +83,14 @@ class NetRequest : public Task {
     QString errorString() const;
 
    private:
+    struct Redirect {
+        QUrl url;
+        bool useGet;
+        bool hideUserAgent;
+    };
+
     auto handleRedirect() -> bool;
+    void refuseRedirect(QNetworkReply::NetworkError error, const QString& reason);
     void handleAutoRetry(int64_t delay);
     virtual QNetworkReply* getReply(QNetworkRequest&) = 0;
 
@@ -115,6 +123,10 @@ class NetRequest : public Task {
     QUrl m_url;
     std::vector<std::unique_ptr<Net::HeaderProxy>> m_headerProxies;
 
+    /// the redirect that the next request follows, a request without one goes to the source URL
+    std::optional<Redirect> m_redirect;
+    /// why NetRequest did not follow a redirect, the reply knows nothing about it
+    QNetworkReply::NetworkError m_redirectError = QNetworkReply::NoError;
     int m_redirectCount = 0;
     int m_retryCount = 0;
     QTimer m_retryTimer;
