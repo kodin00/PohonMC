@@ -115,6 +115,7 @@ class NetRequest : public Task {
     QUrl m_url;
     std::vector<std::unique_ptr<Net::HeaderProxy>> m_headerProxies;
 
+    int m_redirectCount = 0;
     int m_retryCount = 0;
     QTimer m_retryTimer;
 };

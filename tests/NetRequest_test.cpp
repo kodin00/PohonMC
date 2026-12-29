@@ -99,6 +99,34 @@ class NetRequestTest : public QObject {
         QCOMPARE(server.requests.last().target, QByteArray("/target"));
         QCOMPARE(*response, QByteArray("content"));
     }
+
+    void test_redirectLoopFails_data()
+    {
+        QTest::addColumn<QNetworkRequest::RedirectPolicy>("policy");
+
+        QTest::newRow("by Qt") << QNetworkRequest::NoLessSafeRedirectPolicy;
+        QTest::newRow("by NetRequest") << QNetworkRequest::ManualRedirectPolicy;
+    }
+
+    void test_redirectLoopFails()
+    {
+        QFETCH(QNetworkRequest::RedirectPolicy, policy);
+        m_network.setRedirectPolicy(policy);
+
+        HttpTestServer server([](const HttpTestServer::Request& request) {
+            if (request.target == "/loop") {
+                return HttpTestServer::response("302 Found", { "Location: /loop" });
+            }
+            return HttpTestServer::response("200 OK");
+        });
+        auto [request, response] = Net::Download::makeByteArray(server.url("/loop"));
+        request->setNetwork(&m_network);
+
+        run(*request);
+
+        QCOMPARE(request->getState(), Task::State::Failed);
+        QCOMPARE_LE(server.requests.size(), 100);
+    }
 };
 
 QTEST_GUILESS_MAIN(NetRequestTest)

@@ -58,6 +58,9 @@
 
 namespace Net {
 
+// redirects that are followed here because Qt did not do it
+constexpr int MAX_REDIRECTS = 10;
+
 NetRequest::NetRequest() : Task()
 {
     connect(&m_retryTimer, &QTimer::timeout, this, &NetRequest::executeTask);
@@ -223,6 +226,12 @@ auto NetRequest::handleRedirect() -> bool
     // Location is also valid in other answers, for example to name the resource that a 201 Created is about
     const int status = replyStatusCode();
     if (status < 300 || status > 399) {
+        m_redirectCount = 0;
+        return false;
+    }
+    // Qt has already followed as many redirects as it allows
+    if (m_reply->error() == QNetworkReply::TooManyRedirectsError) {
+        m_redirectCount = 0;
         return false;
     }
 
@@ -270,6 +279,13 @@ auto NetRequest::handleRedirect() -> bool
     } else {
         qCDebug(logCat) << getUid().toString() << "Location header:" << redirect;
     }
+
+    if (m_redirectCount >= MAX_REDIRECTS) {
+        m_redirectCount = 0;
+        downloadError(QNetworkReply::TooManyRedirectsError);
+        return false;
+    }
+    m_redirectCount++;
 
     m_url = QUrl(redirect.toString());
     qCDebug(logCat) << getUid().toString() << "Following redirect to" << m_url.toString();
