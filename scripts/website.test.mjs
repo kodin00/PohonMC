@@ -30,3 +30,24 @@ test('a failed release lookup still offers a way to download', async () => {
     assert.equal(link?.href, 'https://github.com/kodin00/PohonMC/releases');
     assert.ok(link.textContent);
 });
+
+// The launcher opens an entry's <id> when a news item is clicked.
+test('news feed links with a fragment point at an existing section', () => {
+    const ids = new Set([...read('docs/index.html').matchAll(/\sid="([^"]+)"/g)].map(match => match[1]));
+    // GitHub's anchor for a heading: lower case, punctuation dropped, spaces to hyphens.
+    const headings = new Set([...read('README.md').matchAll(/^#+ +(.+)$/gm)].map(match =>
+        match[1].trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-')));
+    const sections = {
+        'https://kodin00.github.io/PohonMC/': ids,
+        'https://github.com/kodin00/PohonMC': headings
+    };
+    const entries = [...read('docs/feed/feed.xml').replace(/<!--.*?-->/gs, '').matchAll(/<entry>.*?<\/entry>/gs)];
+    assert.ok(entries.length > 0);
+    for (const [entry] of entries) {
+        const id = /<id>([^<]+)<\/id>/.exec(entry)[1];
+        assert.equal(/<link [^>]*href="([^"]+)"/.exec(entry)[1], id);
+        const [page, fragment] = id.split('#');
+        if (fragment !== undefined)
+            assert.ok(sections[page]?.has(fragment), `no such section: ${id}`);
+    }
+});
