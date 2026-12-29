@@ -87,7 +87,7 @@ The index of the pack is kept in the instance, in `mrpack/` or `flame/`. The upd
 | List of mods | `ExportToModList` | text, Markdown, HTML and others |
 | Share code | `SharePackExportTask` | see [share-codes.md](share-codes.md) |
 
-The first two look up each file at the provider by its hash. A file which the provider knows becomes an entry with an address. Every other file is copied into the pack as an override.
+The first two look at the archives in some folders of the game: for CurseForge mods and resource packs, for Modrinth also shader packs and texture packs. For a mod they first use the metadata in `mods/.index`, when it names the same provider (CurseForge) or an address which the format allows (Modrinth). They look up the other archives at the provider by hash. A file which is identified in one of these ways becomes an entry in the index of the pack. Every other file is copied into the pack as an override.
 
 ## Add a source for modpacks only
 
