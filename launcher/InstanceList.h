@@ -204,6 +204,8 @@ class InstanceList : public QAbstractListModel {
     QMap<InstanceId, GroupId> m_instanceGroupIndex;
     QSet<InstanceId> instanceSet;
     bool m_groupsLoaded = false;
+    // the existing group file could not be loaded; it is set aside instead of being overwritten
+    bool m_groupFileUnreadable = false;
     bool m_instancesProbed = false;
 
     QStack<TrashHistoryItem> m_trashHistory;

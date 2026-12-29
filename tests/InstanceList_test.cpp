@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PohonMC Launcher - Minecraft Launcher
+ *  Copyright (C) 2026 PohonMC contributors
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <QFileSystemWatcher>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <FileSystem.h>
+#include <InstanceList.h>
+#include <settings/INISettingsObject.h>
+#include <settings/Setting.h>
+
+class InstanceListTest : public QObject {
+    Q_OBJECT
+
+    std::unique_ptr<QTemporaryDir> m_dir;
+    std::unique_ptr<INISettingsObject> m_settings;
+
+    QString path(const QString& name) const { return FS::PathCombine(QFileInfo(m_dir->path()).canonicalFilePath(), name); }
+
+    static void createInstance(const QString& instDir, const QString& id)
+    {
+        FS::write(FS::PathCombine(instDir, id, "instance.cfg"),
+                  "[General]\nConfigVersion=1.2\nInstanceType=Test\nname=" + id.toUtf8() + "\n");
+    }
+
+    void changeFolder(InstanceList& list, const QString& folder)
+    {
+        list.on_InstFolderChanged(*m_settings->getSetting("ShowConsole"), folder);
+    }
+
+   private slots:
+    void init()
+    {
+        m_dir = std::make_unique<QTemporaryDir>();
+        m_settings = std::make_unique<INISettingsObject>(path("launcher.cfg"));
+        for (const auto* name :
+             { "ShowGameTime", "RecordGameTime", "PreLaunchCommand", "WrapperCommand", "PostExitCommand", "ShowConsole", "AutoCloseConsole",
+               "ShowConsoleOnError", "LogPrePostOutput", "ConsoleMaxLines", "ConsoleOverflowStop" }) {
+            m_settings->registerSetting(name, QVariant());
+        }
+
+        // Keep trashed instances out of the real trash on Linux.
+        QVERIFY(QDir().mkpath(path("data")));
+        qputenv("XDG_DATA_HOME", path("data").toLocal8Bit());
+    }
+
+    void test_damagedGroupsArePreserved_data()
+    {
+        QTest::addColumn<QByteArray>("contents");
+        QTest::newRow("trailing comma") << QByteArray(R"({"formatVersion": "1", "groups": {"G": {"instances": ["one"]},}})");
+        QTest::newRow("root is an array") << QByteArray(R"(["one"])");
+        QTest::newRow("unknown version") << QByteArray(R"({"formatVersion": "2", "groups": {"G": {"instances": ["one"]}}})");
+        QTest::newRow("groups is an array") << QByteArray(R"({"formatVersion": "1", "groups": ["one"]})");
+    }
+
+    void test_damagedGroupsArePreserved()
+    {
+        QFETCH(QByteArray, contents);
+        const auto groupFile = path("instances/instgroups.json");
+        const auto brokenFile = path("instances/instgroups.json.broken");
+        createInstance(path("instances"), "one");
+        createInstance(path("instances"), "two");
+        FS::write(groupFile, contents);
+
+        InstanceList list(m_settings.get(), path("instances"));
+        list.loadList();
+        QCOMPARE(list.count(), 2);
+        QVERIFY(!QFile::exists(brokenFile));
+
+        list.setInstanceGroup("two", "New");
+        QVERIFY(QFile::exists(brokenFile));
+        QCOMPARE(FS::read(brokenFile), contents);
+        list.setInstanceGroup("one", "New");
+        QCOMPARE(FS::read(brokenFile), contents);
+        QVERIFY(!QFile::exists(brokenFile + "(1)"));
+
+        InstanceList reloaded(m_settings.get(), path("instances"));
+        reloaded.loadList();
+        QCOMPARE(reloaded.getInstanceGroup("one"), QString("New"));
+        QCOMPARE(reloaded.getInstanceGroup("two"), QString("New"));
+    }
+};
+
+QTEST_GUILESS_MAIN(InstanceListTest)
+
+#include "InstanceList_test.moc"

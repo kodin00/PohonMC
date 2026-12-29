@@ -715,6 +715,18 @@ void InstanceList::saveGroupList()
     }
     WatchLock foo(m_watcher, m_instDir);
     QString groupFileName = m_instDir + "/instgroups.json";
+
+    // Never overwrite groups that could not be read. They may still be recoverable by hand.
+    if (m_groupFileUnreadable && QFile::exists(groupFileName)) {
+        const QString brokenPath = FS::PathCombine(m_instDir, FS::DirNameFromString("instgroups.json.broken", m_instDir));
+        if (!QFile::rename(groupFileName, brokenPath)) {
+            qCritical() << "Not saving groups because the unreadable group file" << groupFileName << "could not be moved to" << brokenPath;
+            return;
+        }
+        qWarning() << "The unreadable group file was moved to" << brokenPath;
+    }
+    m_groupFileUnreadable = false;
+
     QMap<QString, QSet<QString>> reverseGroupMap;
     for (auto iter = m_instanceGroupIndex.begin(); iter != m_instanceGroupIndex.end(); iter++) {
         const QString& id = iter.key();
@@ -776,6 +788,8 @@ void InstanceList::loadGroupList()
     if (!QFileInfo(groupFileName).exists())
         return;
 
+    m_groupFileUnreadable = true;
+
     QByteArray jsonData;
     try {
         jsonData = FS::read(groupFileName);
@@ -813,6 +827,7 @@ void InstanceList::loadGroupList()
         return;
     }
 
+    m_groupFileUnreadable = false;
     m_instanceGroupIndex.clear();
     m_groupNameCache.clear();
 
@@ -881,6 +896,7 @@ void InstanceList::on_InstFolderChanged([[maybe_unused]] const Setting& setting,
         }
         m_instDir = newInstDir;
         m_groupsLoaded = false;
+        m_groupFileUnreadable = false;
         beginRemoveRows(QModelIndex(), 0, count());
         m_instances.erase(m_instances.begin(), m_instances.end());
         endRemoveRows();
