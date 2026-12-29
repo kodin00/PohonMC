@@ -26,7 +26,7 @@ Build pengembangan tersedia lewat:
 - [GitHub Actions](https://github.com/kodin00/PohonMC/actions) untuk build cabang `develop` dan `release-*`. Pull request menjalankan pemeriksaan kode dan unit test di Linux.
 - [nightly.link](https://nightly.link/kodin00/PohonMC/workflows/build/develop), yang selalu mengarah ke versi terbaru branch develop
 
-Binary pada build ini menyertakan informasi debug, sehingga ukuran berkasnya lebih besar.
+Build untuk Linux, macOS, dan Windows MinGW adalah build Debug yang menyertakan informasi debug, sehingga ukuran berkasnya lebih besar. Build Windows MSVC dikompilasi dalam mode Release tanpa informasi debug.
 
 ## Berbagi Modpack
 
