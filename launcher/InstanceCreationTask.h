@@ -34,6 +34,14 @@ class InstanceCreationTask : public InstanceTask {
      */
     virtual std::unique_ptr<MinecraftInstance> createInstance() { return nullptr; }
 
+    /**
+     * Applies the changes an update makes to the installed instance itself, for example its new version.
+     *
+     * This runs directly before the update is reported as successful. Everything before it can still fail or be aborted,
+     * and must leave the installed instance alone.
+     */
+    virtual void updateInstalledInstance(MinecraftInstance& /*newInstance*/) {}
+
     QString getError() const { return m_error_message; }
 
    protected:
@@ -45,6 +53,9 @@ class InstanceCreationTask : public InstanceTask {
 
     QStringList m_filesToRemove;
     ShouldDeleteSaves m_shouldDeleteSaves = ShouldDeleteSaves::NotAsked;
+
+   private:
+    void finishCreation();
 
    private:
     QString m_error_message;

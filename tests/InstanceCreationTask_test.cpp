@@ -40,6 +40,7 @@ class UpdateTask : public InstanceCreationTask {
    public:
     std::function<bool(UpdateTask&)> onUpdate = [](UpdateTask&) { return false; };
     std::function<std::unique_ptr<MinecraftInstance>(UpdateTask&)> onCreate = [](UpdateTask&) { return nullptr; };
+    int installedInstanceUpdates = 0;
 
     using InstanceCreationTask::emitAborted;
     using InstanceCreationTask::emitFailed;
@@ -50,6 +51,7 @@ class UpdateTask : public InstanceCreationTask {
    protected:
     bool updateInstance() override { return onUpdate(*this); }
     std::unique_ptr<MinecraftInstance> createInstance() override { return onCreate(*this); }
+    void updateInstalledInstance(MinecraftInstance& /*newInstance*/) override { installedInstanceUpdates++; }
 };
 
 }  // namespace
@@ -77,6 +79,7 @@ class InstanceCreationTaskTest : public QObject {
                                 "AutoCloseConsole", "ShowConsoleOnError", "LogPrePostOutput", "ConsoleMaxLines", "ConsoleOverflowStop" }) {
             m_globalSettings->registerSetting(QString(id));
         }
+        m_globalSettings->registerSetting("DownloadGameFilesDuringInstanceCreation", false);
     }
 
     void cancelledUpdateKeepsOldFiles_data()
@@ -116,6 +119,64 @@ class InstanceCreationTaskTest : public QObject {
         QCOMPARE(aborted.count(), 1);
         QCOMPARE(finished.count(), 1);
         QCOMPARE(task.getState(), Task::State::AbortedByUser);
+    }
+
+    void failedGameFilesKeepInstalledVersion()
+    {
+        m_globalSettings->set("DownloadGameFilesDuringInstanceCreation", true);
+        const auto oldMod = m_dir->filePath("live/mods/old.jar");
+        FS::write(oldMod, "old");
+
+        UpdateTask task;
+        task.setParentSettings(m_globalSettings.get());
+        task.onUpdate = [this](UpdateTask& self) {
+            self.setOverride(true, "live");
+            self.scheduleToDelete(nullptr, QDir(m_dir->filePath("live")), "mods/old.jar");
+            return false;
+        };
+        task.onCreate = [this](UpdateTask&) {
+            // Lets the first step of the game file update fail, as an unreachable server does
+            FS::write(m_dir->filePath("staging/mmc-pack.json"), "damaged");
+            return makeInstance();
+        };
+        QSignalSpy finished(&task, &Task::finished);
+        task.start();
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 30000);
+
+        QCOMPARE(task.getState(), Task::State::Failed);
+        QVERIFY2(task.failReason().contains("mmc-pack.json"), qPrintable(task.failReason()));
+        QVERIFY(QFile::exists(oldMod));
+        QCOMPARE(task.installedInstanceUpdates, 0);
+    }
+
+    void successfulUpdateRemovesOldFiles()
+    {
+        const auto oldMod = m_dir->filePath("live/mods/old.jar");
+        const auto otherOldMod = m_dir->filePath("live/mods/other.jar");
+        FS::write(oldMod, "old");
+        FS::write(otherOldMod, "old");
+        // Exists, but can not be removed like a file
+        const auto locked = m_dir->filePath("live/mods/locked.jar");
+        QVERIFY(QDir().mkpath(locked));
+
+        UpdateTask task;
+        task.setParentSettings(m_globalSettings.get());
+        task.onUpdate = [this](UpdateTask& self) {
+            self.setOverride(true, "live");
+            for (const auto* file : { "mods/old.jar", "mods/locked.jar", "mods/other.jar" }) {
+                self.scheduleToDelete(nullptr, QDir(m_dir->filePath("live")), file);
+            }
+            return false;
+        };
+        task.onCreate = [this](UpdateTask&) { return makeInstance(); };
+        task.start();
+
+        QCOMPARE(task.getState(), Task::State::Succeeded);
+        QVERIFY(!QFile::exists(oldMod));
+        QVERIFY(!QFile::exists(otherOldMod));
+        QCOMPARE(task.installedInstanceUpdates, 1);
+        QCOMPARE(task.warnings().size(), 1);
+        QVERIFY2(task.warnings().first().contains(locked), qPrintable(task.warnings().first()));
     }
 
     void abortDuringUpdateStageIsReportedOnce()

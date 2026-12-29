@@ -361,27 +361,31 @@ std::unique_ptr<MinecraftInstance> ModrinthCreationTask::createInstance()
         return nullptr;
     }
 
-    // Update information of the already installed instance, if any.
+    // Ask about the name of the already installed instance, if any. updateInstalledInstance() applies the answer.
     if (m_instance && endedWell) {
         setAbortable(false);
         auto* inst = m_instance.value();
 
         // Only change the name if it didn't use a custom name, so that the previous custom name
         // is preserved, but if we're using the original one, we update the version string.
-        // NOTE: This needs to come before the copyManagedPack call!
         if (inst->name().contains(inst->getManagedPackVersionName()) && inst->name() != instance->name()) {
-            if (askForChangingInstanceName(m_parent, inst->name(), instance->name()) == InstanceNameChange::ShouldChange) {
-                inst->setName(instance->name());
-            }
+            m_renameInstalled = askForChangingInstanceName(m_parent, inst->name(), instance->name()) == InstanceNameChange::ShouldChange;
         }
-
-        inst->copyManagedPack(*instance);
     }
 
     if (endedWell) {
         return instance;
     }
     return nullptr;
+}
+
+void ModrinthCreationTask::updateInstalledInstance(MinecraftInstance& newInstance)
+{
+    auto* inst = m_instance.value();
+    if (m_renameInstalled) {
+        inst->setName(newInstance.name());
+    }
+    inst->copyManagedPack(newInstance);
 }
 
 bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<File>& files, bool setInternalData, bool showOptionalDialog)

@@ -70,6 +70,9 @@ class FlameCreationTask final : public InstanceCreationTask {
     bool updateInstance() override;
     std::unique_ptr<MinecraftInstance> createInstance() override;
 
+   protected:
+    void updateInstalledInstance(MinecraftInstance& newInstance) override;
+
    private slots:
     void idResolverSucceeded(QEventLoop&);
     void setupDownloadJob(QEventLoop&);

@@ -443,18 +443,15 @@ std::unique_ptr<MinecraftInstance> FlameCreationTask::createInstance()
     // An abort ends the loop too, without an error message
     bool did_succeed = getError().isEmpty() && isRunning();
 
-    // Update information of the already installed instance, if any.
-    if (m_instance && did_succeed) {
-        setAbortable(false);
-        auto inst = m_instance.value();
-
-        inst->copyManagedPack(*instance);
-    }
-
     if (did_succeed) {
         return instance;
     }
     return nullptr;
+}
+
+void FlameCreationTask::updateInstalledInstance(MinecraftInstance& newInstance)
+{
+    m_instance.value()->copyManagedPack(newInstance);
 }
 
 void FlameCreationTask::idResolverSucceeded(QEventLoop& loop)

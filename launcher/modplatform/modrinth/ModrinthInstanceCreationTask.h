@@ -44,6 +44,9 @@ class ModrinthCreationTask final : public InstanceCreationTask {
     bool updateInstance() override;
     std::unique_ptr<MinecraftInstance> createInstance() override;
 
+   protected:
+    void updateInstalledInstance(MinecraftInstance& newInstance) override;
+
    private:
     bool parseManifest(const QString&, std::vector<File>&, bool setInternalData = true, bool showOptionalDialog = true);
 
@@ -58,6 +61,7 @@ class ModrinthCreationTask final : public InstanceCreationTask {
 
     std::optional<BaseInstance*> m_instance;
     bool m_createOnly = false;
+    bool m_renameInstalled = false;
 
     QString m_root_path = "minecraft";
 };
