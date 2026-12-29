@@ -248,7 +248,11 @@ class InstanceCreationTaskTest : public QObject {
 
     void failedCommitKeepsOldFiles()
     {
-        auto update = makeUpdate({ "mods/old.jar" }, { "mods/new.jar", "config/new.cfg" });
+        const QStringList indexes{ "../mrpack/modrinth.index.json", "../flame/manifest.json" };
+        auto update = makeUpdate({ "mods/old.jar" }, QStringList{ "mods/new.jar", "config/new.cfg", "../mmc-pack.json" } + indexes);
+        for (const auto& file : indexes + QStringList{ "../mmc-pack.json" }) {
+            FS::write(installed(file), "old");
+        }
         // Not a file of the pack, so it stays and is in the way of the new folder
         FS::write(installed("config"), "mine");
         QSignalSpy finished(update.staging.get(), &Task::finished);
@@ -266,6 +270,23 @@ class InstanceCreationTaskTest : public QObject {
         QCOMPARE(update.task->installedInstanceUpdates, 0);
         QCOMPARE(installedVersion(), QString("v1"));
         QCOMPARE(installedName(), QString("Mine"));
+        // The next try finds the files to replace by comparing with these
+        for (const auto& file : indexes) {
+            QCOMPARE(FS::read(installed(file)), QByteArray("old"));
+        }
+        QCOMPARE(FS::read(installed("../mmc-pack.json")), QByteArray("old"));
+
+        // Nothing is in the way any more
+        QVERIFY(QFile::remove(installed("config")));
+        const auto staged = m_dir->filePath("second");
+        for (const auto& file : indexes) {
+            FS::write(FS::PathCombine(staged, "minecraft", file), "new");
+        }
+        update.task->setOverride(true, "one");
+        QVERIFY(update.list->commitStagedInstance(staged, *update.task, {}, *update.task));
+        for (const auto& file : indexes) {
+            QCOMPARE(FS::read(installed(file)), QByteArray("new"));
+        }
     }
 
     void committedUpdateReplacesOldFiles()

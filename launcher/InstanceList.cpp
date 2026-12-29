@@ -48,6 +48,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <filesystem>
 
 #include "BaseInstance.h"
 #include "ExponentialSeries.h"
@@ -55,6 +56,7 @@
 
 #include "InstanceTask.h"
 #include "NullInstance.h"
+#include "StringUtils.h"
 #include "WatchLock.h"
 #include "minecraft/MinecraftInstance.h"
 #include "settings/INISettingsObject.h"
@@ -1080,6 +1082,31 @@ QString InstanceList::getStagedInstancePath()
     return result;
 }
 
+// Copies the new version of a pack over the installed instance. Game files come first, because they are the most likely to be in use.
+// The index of the pack comes last: the next update compares with it to find the files to replace, so it must not be there after a
+// commit which failed halfway.
+static bool overrideInstance(const QString& instanceRoot, const QString& stagingPath)
+{
+    auto entries = QDir(stagingPath)
+                       .entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name);
+    std::stable_partition(entries.begin(), entries.end(),
+                          [](const QFileInfo& entry) { return entry.fileName() != "flame" && entry.fileName() != "mrpack"; });
+
+    return std::all_of(entries.begin(), entries.end(), [&instanceRoot](const QFileInfo& entry) {
+        const auto target = FS::PathCombine(instanceRoot, entry.fileName());
+        if (entry.isDir()) {
+            return FS::overrideFolder(target, entry.filePath());
+        }
+        std::error_code err;
+        std::filesystem::copy_file(StringUtils::toStdString(entry.filePath()), StringUtils::toStdString(target),
+                                   std::filesystem::copy_options::overwrite_existing, err);
+        if (err) {
+            qCritical() << "Could not replace" << target << ":" << QString::fromStdString(err.message());
+        }
+        return !err;
+    });
+}
+
 bool InstanceList::commitStagedInstance(const QString& path,
                                         const InstanceName& instanceName,
                                         QString groupName,
@@ -1105,7 +1132,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
         QString destination = FS::PathCombine(m_instDir, instID);
 
         if (should_override) {
-            if (!FS::overrideFolder(destination, path)) {
+            if (!overrideInstance(destination, path)) {
                 qWarning() << "Failed to override" << path << "to" << destination;
                 return false;
             }

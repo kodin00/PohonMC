@@ -70,7 +70,7 @@ Because of this, a broken import leaves nothing in the user's list. The rules fo
 
 An update is built in the staging folder too. An update which fails or is aborted before the commit leaves the instance as it was. After the commit has succeeded, `InstanceStaging` calls `committed()`. `InstanceCreationTask` then removes the files which only the old version has, and calls `updateInstalledInstance()`. Keep that order. A task which wraps another one, as `InstanceImportTask` does, has to pass `committed()` on.
 
-A commit which fails every time keeps the files of the old version and the old version number. It is not undone completely: some new files may already be there, and may have replaced older ones. An old file is removed before the commit only if the new version has a folder with the same name.
+A commit which fails every time keeps the files of the old version and the old version number. It is not undone completely: some new files may already be there, and may have replaced older ones. The index of the pack (`flame/` or `mrpack/`) is copied last, because the next update compares with it. So a second try still installs and removes everything it needs to. An old file is removed before the commit only if the new version has a folder with the same name.
 
 ## Components
 
