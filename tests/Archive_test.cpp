@@ -23,6 +23,7 @@
 
 #include <FileSystem.h>
 #include <MMCZip.h>
+#include <archive/ArchiveReader.h>
 #include <archive/ArchiveWriter.h>
 
 #ifdef Q_OS_UNIX
@@ -127,6 +128,86 @@ class ArchiveTest : public QObject {
         QVERIFY(extracted.has_value());
         QCOMPARE(readFile(FS::PathCombine(target, "big.bin")).size(), 1024 * 1024);
 #endif
+    }
+
+    void test_damagedArchive_data()
+    {
+        QTest::addColumn<int>("keepAfterMatch");
+        QTest::addColumn<QByteArray>("replacement");
+
+        // each row damages the archive at its fourth local file header
+        QTest::newRow("cut before a header") << 0 << QByteArray();
+        QTest::newRow("cut inside a header") << 10 << QByteArray();
+        QTest::newRow("overwritten header") << -1 << QByteArray("JUNK");
+    }
+
+    void test_damagedArchive()
+    {
+        QFETCH(int, keepAfterMatch);
+        QFETCH(QByteArray, replacement);
+
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString zip = tempDir.filePath("pack.zip");
+        const QString target = tempDir.filePath("out");
+        QVERIFY(QDir().mkpath(target));
+        Entries entries;
+        for (int i = 0; i < 6; i++) {
+            entries.append({ QString("file%1.txt").arg(i), QByteArray("contents") });
+        }
+        QVERIFY(writeZip(zip, entries));
+        QVERIFY(MMCZip::ArchiveReader(zip).collectFiles());
+        auto data = readFile(zip);
+
+        const QByteArray header("PK\x03\x04", 4);
+        qsizetype position = -1;
+        for (int i = 0; i < 4; i++) {
+            position = data.indexOf(header, position + 1);
+            QVERIFY(position >= 0);
+        }
+        if (keepAfterMatch >= 0) {
+            data.truncate(position + keepAfterMatch);
+        } else {
+            data.replace(position, replacement.size(), replacement);
+        }
+        const QString damagedZip = tempDir.filePath("damaged.zip");
+        FS::write(damagedZip, data);
+
+        MMCZip::ArchiveReader reader(damagedZip);
+        QVERIFY(!reader.collectFiles());
+        QVERIFY(!MMCZip::extractDir(damagedZip, target).has_value());
+        QCOMPARE(filesIn(target), QStringList());
+
+        // a callback that found what it needs before the damage is not affected
+        QString found;
+        QVERIFY(MMCZip::ArchiveReader(damagedZip).parse([&found](MMCZip::ArchiveReader::File* file, bool& stop) {
+            found = file->filename();
+            stop = true;
+            return true;
+        }));
+        QCOMPARE(found, QString("file0.txt"));
+
+        QCOMPARE(MMCZip::extractDir(zip, target).value_or(QStringList()).size(), 6);
+    }
+
+    void test_inconsistentHeaderDoesNotEndArchive()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString zip = tempDir.filePath("pack.zip");
+        QVERIFY(writeZip(zip, { { "a.txt", "a" }, { "b.txt", "b" }, { "c.txt", "c" } }));
+        auto data = readFile(zip);
+        const QByteArray header("PK\x03\x04", 4);
+        const auto second = data.indexOf(header, 1);
+        QVERIFY(second > 0);
+        // The checksum no longer matches the one in the central directory. libarchive only warns about that.
+        data[second + 14] = 1;
+        FS::write(zip, data);
+
+        MMCZip::ArchiveReader reader(zip);
+        QVERIFY(reader.collectFiles());
+        QCOMPARE(reader.getFiles(), QStringList({ "a.txt", "b.txt", "c.txt" }));
+        QVERIFY(reader.goToFile("c.txt"));
     }
 };
 

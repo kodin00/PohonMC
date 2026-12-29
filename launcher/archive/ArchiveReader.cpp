@@ -93,6 +93,12 @@ int ArchiveReader::File::readNextHeader()
     return archive_read_next_header(m_archive.get(), &m_entry);
 }
 
+// A warning, for example about a local header that disagrees with the central directory, still comes with a usable entry.
+static bool isUsableHeader(int status)
+{
+    return status == ARCHIVE_OK || status == ARCHIVE_WARN;
+}
+
 auto ArchiveReader::goToFile(const QString& filename) -> std::unique_ptr<File>
 {
     auto f = std::make_unique<File>();
@@ -105,7 +111,7 @@ auto ArchiveReader::goToFile(const QString& filename) -> std::unique_ptr<File>
         return nullptr;
     }
 
-    while (f->readNextHeader() == ARCHIVE_OK) {
+    while (isUsableHeader(f->readNextHeader())) {
         if (f->filename() == filename) {
             return f;
         }
@@ -228,7 +234,8 @@ bool ArchiveReader::parse(const std::function<bool(File*, bool&)>& doStuff)
     }
 
     bool breakControl = false;
-    while (f->readNextHeader() == ARCHIVE_OK) {
+    int status = ARCHIVE_OK;
+    while (isUsableHeader(status = f->readNextHeader())) {
         if (f && !doStuff(f.get(), breakControl)) {
             qCritical() << "Failed to parse file:" << f->filename() << "-" << f->error();
             return false;
@@ -236,6 +243,10 @@ bool ArchiveReader::parse(const std::function<bool(File*, bool&)>& doStuff)
         if (breakControl) {
             break;
         }
+    }
+    if (!breakControl && status != ARCHIVE_EOF) {
+        qCritical() << "Failed to read the next entry of archive:" << m_archivePath << "-" << f->error();
+        return false;
     }
 
     archive_read_close(a);
