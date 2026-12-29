@@ -93,8 +93,10 @@ void ModrinthPackExportTask::collectFiles()
     resolvedFiles.clear();
 
     if (mcInstance) {
+        // Only once: a later change in the mods folder updates the list again.
+        connect(mcInstance->loaderModList(), &ModFolderModel::updateFinished, this, &ModrinthPackExportTask::collectHashes,
+                Qt::SingleShotConnection);
         mcInstance->loaderModList()->update();
-        connect(mcInstance->loaderModList(), &ModFolderModel::updateFinished, this, &ModrinthPackExportTask::collectHashes);
     } else
         collectHashes();
 }
