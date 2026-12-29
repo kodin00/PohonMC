@@ -39,6 +39,7 @@
 #include "Application.h"
 #include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
+#include "minecraft/mod/ModFolderModel.h"
 
 #include <QThread>
 #include <utility>
@@ -74,6 +75,10 @@ void ResourceFolderLoadTask::executeTask()
     for (auto entry : m_resource_dir.entryInfoList()) {
         auto filePath = entry.absoluteFilePath();
         if (auto* app = APPLICATION_DYN; (app != nullptr) && app->checkQSavePath(filePath)) {
+            continue;
+        }
+        // Our own file lives next to the mods, and Windows does not hide it for its leading dot.
+        if (entry.fileName() == ModFolderModel::SERVER_REQUIREMENTS_FILE) {
             continue;
         }
         auto newFilePath = FS::getUniqueResourceName(filePath);

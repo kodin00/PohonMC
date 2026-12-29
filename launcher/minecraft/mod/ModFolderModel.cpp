@@ -66,7 +66,7 @@
 namespace {
 QString serverRequirementsPath(const QDir& dir)
 {
-    return dir.filePath(".pohon-server-requirements.json");
+    return dir.filePath(ModFolderModel::SERVER_REQUIREMENTS_FILE);
 }
 
 QString serverRequirementKey(const QString& fileName)

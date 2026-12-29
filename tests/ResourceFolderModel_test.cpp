@@ -43,6 +43,7 @@
 
 #include <minecraft/mod/ModFolderModel.h>
 #include <minecraft/mod/ResourceFolderModel.h>
+#include <minecraft/mod/tasks/ResourceFolderLoadTask.h>
 
 // Only stops a hung update from blocking the suite. It is generous because file
 // access on a busy CI runner can stall for many seconds.
@@ -306,6 +307,23 @@ class ResourceFolderModelTest : public QObject {
         QVERIFY(ModFolderModel::moveServerRequirement(mods, "mod-3.jar", "mod-4.jar"));
         QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-3.jar"), "unknown");
         QCOMPARE(ModFolderModel::serverRequirement(mods, "mod-4.jar"), "optional");
+    }
+
+    void test_serverRequirementsAreNotAMod()
+    {
+        QTemporaryDir tmp;
+        QDir mods(tmp.path());
+        QVERIFY(QFile::copy(QFINDTESTDATA("testdata/Resources/supercoolmod.jar"), mods.filePath("supercoolmod.jar")));
+        QVERIFY(ModFolderModel::setServerRequirement(mods, "supercoolmod.jar", "required"));
+
+        // Windows does not treat the leading dot as hidden, so list hidden files to get the same entries everywhere.
+        mods.setFilter(QDir::Readable | QDir::NoDotAndDotDot | QDir::Files | QDir::Dirs | QDir::Hidden);
+        QCOMPARE(mods.entryList().size(), 2);
+
+        ResourceFolderLoadTask task(mods, mods, false, false, [](const QFileInfo& file) { return new Mod(file); });
+        task.start();
+        QVERIFY(task.wasSuccessful());
+        QCOMPARE(task.result()->resources.keys(), QStringList({ "supercoolmod.jar" }));
     }
 
     void test_serverRequirementSort()
