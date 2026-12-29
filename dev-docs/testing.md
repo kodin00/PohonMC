@@ -4,7 +4,7 @@ Classification: PUBLIC
 
 After reading this you can run the tests, add one, and tell what CI will check.
 
-The launcher's tests are QtTest programs in `tests/`, one program per `*_test.cpp` file, linked against the `Launcher_logic` library. The share code service has its own tests in `server/share-codes/test/`.
+The launcher's tests are QtTest programs in `tests/`, one program per `*_test.cpp` file. All but `NetRequest` link the `Launcher_logic` library. The share code service has its own tests in `server/share-codes/test/`.
 
 ## Run the tests
 
@@ -105,6 +105,8 @@ if (auto* app = APPLICATION_DYN) {
 ```
 
 This rules out testing anything which reads settings or accounts from the application, including most dialogs. Network requests are affected too: inside `Launcher_logic`, `Net::NetRequest` asks the application for the user agent when it starts, because that library is compiled with `LAUNCHER_APPLICATION`. The updater compiles the same network sources without that definition, and a test which needs real requests has to do the same.
+
+`tests/CMakeLists.txt` lists these sources in `NET_TEST_SOURCES` and builds the test `NetRequest` from them, without `Launcher_logic`. When one of them starts to use another file, add that file to the list, or the test does not link. The server for such a test is `tests/HttpTestServer.h`: it answers HTTP requests on `127.0.0.1` with what your function returns, and records every request.
 
 To make logic testable, put it in a function which takes what it needs as arguments. `DataMigration::decideLegacyDataAction` (paths in, decision out) and `SharePack::parseManifest` (bytes in, result out) are examples.
 

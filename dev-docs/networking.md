@@ -141,4 +141,4 @@ The test programs have no `Application` object, so code which uses `APPLICATION`
 
 `tests/SharePack_test.cpp` tests the share code client this way, with JSON files as answers.
 
-To test the behaviour of a request itself, serve it from a local `QTcpServer`. `NetRequest` asks `Application` for the user agent and the timeout when it is compiled with `LAUNCHER_APPLICATION`, and the library `Launcher_logic` always is. Such a test must therefore compile the network sources itself, without that definition. [testing.md](testing.md) has the details.
+To test the behaviour of a request itself, serve it with `HttpTestServer` (`tests/HttpTestServer.h`). `NetRequest` asks `Application` for the user agent and the timeout when it is compiled with `LAUNCHER_APPLICATION`, and the library `Launcher_logic` always is. Such a test must therefore compile the network sources itself, without that definition. [testing.md](testing.md) has the details.

@@ -53,7 +53,7 @@ Use the root `Makefile`:
 
 `build`, `run`, `test`, and `package` take `PLATFORM=macos|linux|windows` (also positional: `make build macos`; default is the host) and `CONFIG=Debug|Release` (default `Debug`). Underneath are the CMake presets in `CMakePresets.json`; output goes to `build/`. Dependency installation is covered by Prism's [build instructions](https://prismlauncher.org/wiki/development/build-instructions).
 
-Tests are QtTest executables in `tests/` (`*_test.cpp`, fixtures in `tests/testdata/`), registered with `ecm_add_test` in `tests/CMakeLists.txt` and linked against the `Launcher_logic` library.
+Tests are QtTest executables in `tests/` (`*_test.cpp`, fixtures in `tests/testdata/`), registered with `ecm_add_test` in `tests/CMakeLists.txt` and linked against the `Launcher_logic` library (`NetRequest` instead compiles the network sources itself).
 
 ## Repository map
 
