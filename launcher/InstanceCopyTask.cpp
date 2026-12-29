@@ -65,14 +65,8 @@ void InstanceCopyTask::executeTask()
             std::unique_ptr<FS::copy> savesCopy;
             // An instance which was never started has no saves folder
             if (m_copySaves && QFileInfo(FS::PathCombine(m_origInstance->gameRoot(), "saves")).isDir()) {
-                QFileInfo mcDir(FS::PathCombine(m_stagingPath, "minecraft"));
-                QFileInfo dotMCDir(FS::PathCombine(m_stagingPath, ".minecraft"));
-
-                QString staging_mc_dir;
-                if (dotMCDir.exists() && !mcDir.exists())
-                    staging_mc_dir = dotMCDir.filePath();
-                else
-                    staging_mc_dir = mcDir.filePath();
+                // The staging folder is still empty, so only the original instance tells the name of the game folder
+                const QString staging_mc_dir = FS::PathCombine(m_stagingPath, QFileInfo(m_origInstance->gameRoot()).fileName());
 
                 savesCopy = std::make_unique<FS::copy>(FS::PathCombine(m_origInstance->gameRoot(), "saves"),
                                                        FS::PathCombine(staging_mc_dir, "saves"));
