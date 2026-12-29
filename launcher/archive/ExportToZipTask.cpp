@@ -26,12 +26,14 @@ void ExportToZipTask::executeTask()
 {
     setStatus("Adding files...");
     setProgress(0, m_files.length());
-    m_buildZipFuture = QtConcurrent::run(QThreadPool::globalInstance(), [this]() { return exportZip(); });
+    // m_buildZipFuture may not be set yet when the thread starts, so the thread only looks at the promise
+    m_buildZipFuture =
+        QtConcurrent::run(QThreadPool::globalInstance(), [this](QPromise<ZipResult>& promise) { promise.addResult(exportZip(promise)); });
     connect(&m_buildZipWatcher, &QFutureWatcher<ZipResult>::finished, this, &ExportToZipTask::finish);
     m_buildZipWatcher.setFuture(m_buildZipFuture);
 }
 
-auto ExportToZipTask::exportZip() -> ZipResult
+auto ExportToZipTask::exportZip(const QPromise<ZipResult>& promise) -> ZipResult
 {
     if (!m_dir.exists()) {
         return ZipResult(tr("Folder doesn't exist"));
@@ -41,7 +43,7 @@ auto ExportToZipTask::exportZip() -> ZipResult
     }
 
     for (auto fileName : m_extraFiles.keys()) {
-        if (m_buildZipFuture.isCanceled())
+        if (promise.isCanceled())
             return ZipResult();
         if (!m_output.addFile(fileName, m_extraFiles[fileName])) {
             return ZipResult(tr("Could not add:") + fileName);
@@ -49,7 +51,7 @@ auto ExportToZipTask::exportZip() -> ZipResult
     }
 
     for (const QFileInfo& file : m_files) {
-        if (m_buildZipFuture.isCanceled())
+        if (promise.isCanceled())
             return ZipResult();
 
         auto absolute = file.absoluteFilePath();

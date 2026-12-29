@@ -254,6 +254,30 @@ class ArchiveTest : public QObject {
         QCOMPARE(filesIn(target), QStringList());
     }
 
+    void test_export_containsEveryFile()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        const QString source = tempDir.filePath("source");
+        const QString output = tempDir.filePath("out.zip");
+        QFileInfoList files;
+        for (const auto* name : { "a.txt", "mods/b.jar", "config/c.cfg" }) {
+            const QString path = FS::PathCombine(source, name);
+            FS::write(path, name);
+            files.append(QFileInfo(path));
+        }
+
+        MMCZip::ExportToZipTask task(output, source, files, "pack/");
+        task.addExtraFile("extra.json", "{}");
+        QVERIFY2(runTask(task), qPrintable(task.failReason()));
+
+        MMCZip::ArchiveReader reader(output);
+        QVERIFY(reader.collectFiles());
+        auto exported = reader.getFiles();
+        exported.sort();
+        QCOMPARE(exported, QStringList({ "extra.json", "pack/a.txt", "pack/config/c.cfg", "pack/mods/b.jar" }));
+    }
+
     void test_failedExport_removesOutput()
     {
         QTemporaryDir tempDir;
