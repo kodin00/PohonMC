@@ -94,7 +94,7 @@ Then `main()` looks at `status()`. `Failed` ends the program with code 1. `Succe
 
 `Application::performMainStartupAction()` is the last part. It runs directly, or after the wizard is finished. It launches the instance from `--launch`, opens the editor for `--show`, or shows the main window. Then it creates the updater, empties `.tmp` in the instance folder and imports the addresses from the command line. From here on the status is `Initialized`.
 
-The part after "Then" does not always run. A start with `--launch` ends before it, unless `--show-window` is given, and so does a start with `--show` when the editor opens. Do not put clean-up which must always happen at the end of this function.
+The updater, the clean-up of `.tmp` and the import are skipped after `--launch` without `--show-window`, and after `--show` when the editor opens. So do not put work which every start needs at the end of this function.
 
 ### Consequences
 
