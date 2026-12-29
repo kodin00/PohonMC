@@ -21,6 +21,7 @@ Commit conventions, as practised in `git log`:
 | --- | --- |
 | `README.md` | You need user-facing behaviour (Share Modpack flow), download links, or the upstream forking and API-key policy. |
 | `CONTRIBUTING.md` | Before writing C++. It defines naming (`PascalCase` types, `m_`/`s_` members, `camelCase` functions, `SCREAMING_SNAKE_CASE` constants and macros), sparing use of `[[nodiscard]]`, and DCO sign-off. Run `clang-format` (`.clang-format`) on changed files; `.clang-tidy` checks naming. Leave existing non-conforming names alone unless you are refactoring the whole class. |
+| `dev-docs/` | You need how the code fits together, or how to test, configure, release or merge upstream. |
 | `CODE_OF_CONDUCT.md` | Before writing issue, PR, or other community-facing text. |
 | `COPYING.md`, `LICENSE` | Before adding files or copying third-party code. The launcher is GPL-3.0-only; `COPYING.md` holds the upstream and third-party notices, so add a section there for any new third-party code. |
 | `program_info/LICENSE` | Before changing logos or branding assets in `program_info/` (CC BY-SA 4.0). |
@@ -69,6 +70,7 @@ Tests are QtTest executables in `tests/` (`*_test.cpp`, fixtures in `tests/testd
 | `tests/` | Unit tests (see above). |
 | `server/share-codes/` | The share code service: a Node program without dependencies, shipped as a container image. `SPEC.md` is its contract with the launcher and Pohon Craft (miho); keep `fixtures/` identical to miho's copy. |
 | `docs/` | GitHub Pages site deployed by `.github/workflows/pages.yml`. `docs/feed/feed.xml` is the Atom feed the launcher's news bar reads (`Launcher_NEWS_RSS_URL`). |
+| `dev-docs/` | Developer documentation. Unlike `docs/`, it is not published to the website. |
 | `nix/`, `flake.nix` | Nix packaging. |
 | `.github/workflows/` | CI: `unit-tests.yml` (ctest on Linux; the only workflow that tests a pull request), `build.yml` (main build after pushes to `develop` and `release-*`; runs ctest on Linux, macOS, and Windows), `clang-format.yml` (changed lines only), `clang-tidy.yml`, `markdown.yml` (markdownlint on PRs), `share-codes.yml` (share code service: tests, image smoke test, and image publishing from `develop`), `container.yml`, `nix.yml`, `pages.yml`, `release.yml`. Third-party actions are pinned to commit SHAs with the tag in a trailing comment. |
 
