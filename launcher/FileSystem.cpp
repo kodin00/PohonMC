@@ -509,13 +509,13 @@ void create_link::runPrivileged(const QString& offset)
     m_path_results.clear();
     m_links_to_make.clear();
 
-    bool gotResults = false;
+    m_gotResults = false;
 
     make_link_list(offset);
 
     QString serverName = BuildConfig.LAUNCHER_APP_BINARY_NAME + "_filelink_server" + StringUtils::getRandomAlphaNumeric();
 
-    connect(&m_linkServer, &QLocalServer::newConnection, this, [this, &gotResults]() {
+    connect(&m_linkServer, &QLocalServer::newConnection, this, [this]() {
         qDebug() << "Client connected, sending out pairs";
         // construct block of data to send
         QByteArray block;
@@ -538,7 +538,7 @@ void create_link::runPrivileged(const QString& offset)
         QLocalSocket* clientConnection = m_linkServer.nextPendingConnection();
         connect(clientConnection, &QLocalSocket::disconnected, clientConnection, &QLocalSocket::deleteLater);
 
-        connect(clientConnection, &QLocalSocket::readyRead, this, [&, clientConnection]() {
+        connect(clientConnection, &QLocalSocket::readyRead, this, [this, clientConnection]() {
             QDataStream in;
             quint32 blockSize = 0;
             in.setDevice(clientConnection);
@@ -580,7 +580,7 @@ void create_link::runPrivileged(const QString& offset)
                 }
                 m_path_results.append(result);
             }
-            gotResults = true;
+            m_gotResults = true;
             qDebug() << "results received, closing connection";
             clientConnection->close();
         });
@@ -597,7 +597,7 @@ void create_link::runPrivileged(const QString& offset)
     }
 
     ExternalLinkFileProcess* linkFileProcess = new ExternalLinkFileProcess(serverName, m_useHardLinks, this);
-    connect(linkFileProcess, &ExternalLinkFileProcess::processExited, this, [this, &gotResults]() { emit finishedPrivileged(gotResults); });
+    connect(linkFileProcess, &ExternalLinkFileProcess::processExited, this, [this]() { emit finishedPrivileged(m_gotResults); });
     connect(linkFileProcess, &ExternalLinkFileProcess::finished, linkFileProcess, &QObject::deleteLater);
 
     linkFileProcess->start();

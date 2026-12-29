@@ -274,6 +274,7 @@ class create_link : public QObject {
     int m_linked;
     bool m_debug = false;
     std::error_code m_os_err;
+    bool m_gotResults = false;
 
     QLocalServer m_linkServer;
 };

@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -421,6 +422,21 @@ class FileSystemTest : public QObject {
         QVERIFY(!QFileInfo::exists(target));
         QCOMPARE(FS::read(FS::PathCombine(source, "a.txt")), QByteArray("a"));
         QCOMPARE(FS::read(unreadable), QByteArray("b"));
+    }
+
+    void test_runPrivileged_withoutResults()
+    {
+#ifndef Q_OS_LINUX
+        QSKIP("Windows would ask for administrator rights, and the name of the socket is too long for macOS");
+#endif
+        // Only Windows starts the helper, so the run ends without any results.
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        FS::create_link link(tempDir.filePath("source"), tempDir.filePath("target"));
+        QSignalSpy finished(&link, &FS::create_link::finishedPrivileged);
+        link.runPrivileged();
+        QVERIFY(finished.count() > 0 || finished.wait(30000));
+        QCOMPARE(finished.first().first().toBool(), false);
     }
 
     void test_getDesktop() { QCOMPARE(FS::getDesktopDir(), QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)); }
