@@ -8,7 +8,7 @@
 
 # SYNOPSIS
 
-*@Launcher_APP_BINARY_NAME@* [OPTIONS...]
+*@Launcher_APP_BINARY_NAME@* [OPTIONS...] [URL...]
 
 
 # DESCRIPTION
@@ -29,6 +29,12 @@ PohonMC Launcher is not endorsed by Prism Launcher or Ely.by.
 *--show*=INSTANCE_ID
 	Show the configuration window of the instance specified by INSTANCE_ID.
 
+*--show-window*
+	Show the main launcher window (useful in combination with --launch).
+
+*-I, --import*=URL
+	Import an instance or resource from a local path or URL. Positional URL arguments do the same.
+
 *--alive*
 	Write a small 'live.check' file after PohonMC Launcher starts.
 
@@ -41,10 +47,29 @@ PohonMC Launcher is not endorsed by Prism Launcher or Ely.by.
 *-a, --profile*=PROFILE
 	Use the account specified by PROFILE (only valid in combination with --launch).
 
+*-o, --offline*=NAME
+	Launch offline with the player name NAME (only valid in combination with --launch).
+
+*-s, --server*=ADDRESS
+	Join the server at ADDRESS on launch (only valid in combination with --launch).
+
+*-w, --world*=WORLD
+	Join the world WORLD on launch (only valid in combination with --launch). Ignored when --server
+	is given.
+
 # ENVIRONMENT
 
 The behavior of the launcher can be customized by the following environment
 variables, besides other common Qt variables:
+
+*POHONMCLAUNCHER_DATA_DIR*
+	Use this directory as the PohonMC Launcher root. --dir takes precedence.
+
+*POHONMC_JAVA_PATHS*
+	Additional Java executables to offer, separated by colons (semicolons on Windows).
+
+*POHONMC_DISABLE_GLVULKAN*
+	When set to a non-empty value, turn off the 3D skin preview, which needs OpenGL.
 
 *QT_LOGGING_RULES*
 	Specifies which logging categories are shown in the logs. One can
@@ -75,7 +100,7 @@ variables, besides other common Qt variables:
 
 GitHub: @Launcher_Git@
 
-Main website: https://@Launcher_Domain@
+Main website: https://kodin00.github.io/PohonMC/
 
 # AUTHORS
 
